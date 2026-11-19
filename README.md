@@ -1,0 +1,166 @@
+# Rumble Radar
+
+Find a niche, record a commentary, and upload it. The score is calculated in the app. Missing API keys do not crash anything. They turn off the extra features and say so on the Setup page.
+
+## Quick start in 15 minutes
+
+1. Install [Node.js 20 or newer](https://nodejs.org).
+2. Install ffmpeg.
+   - macOS: `brew install ffmpeg`
+   - Windows, in PowerShell: `winget install Gyan.FFmpeg` then close and reopen the terminal
+   - Linux: `sudo apt-get install -y ffmpeg`
+3. Start Postgres and point `DATABASE_URL` at it. A local container is enough:
+
+```bash
+docker run --name rumble-postgres -e POSTGRES_USER=radar -e POSTGRES_PASSWORD=radar -e POSTGRES_DB=radar -p 54329:5432 -d postgres:16
+```
+
+4. In this folder, copy `.env.example` to `.env`, then:
+
+```bash
+npm install
+npm run setup
+npm run worker
+npm run dev
+```
+
+`npm run worker` applies the database migrations, listens on port 8080, and runs the schedules. The dashboard on port 38471 reads Postgres and sends scrape, render, and download requests to `WORKER_URL`.
+
+5. Open [http://127.0.0.1:38471/setup](http://127.0.0.1:38471/setup). Required items are the worker, ffmpeg, the Playwright browser, and Postgres. Everything else is optional. Set `DASHBOARD_PASSWORD` before you put the site on the public internet.
+6. Open [Start here](http://127.0.0.1:38471/start). If the niche list is empty, go back to the desk and click **Run pipeline now**. Pick a topic, name a channel, edit the script, make a thumbnail, and render. Download the video, the Short, the thumbnail, the description, and the tags.
+7. Upload the file to Rumble yourself. Paste the public URL back into Start here so the view check can watch the first two hours.
+
+Hosting the dashboard on Vercel and the worker on Railway is written out in [DEPLOY.md](DEPLOY.md).
+
+`npm run doctor` prints the same checklist as the Setup page.
+
+### Where the optional keys come from
+
+| Key | What you get | Where to create it |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | Better titles, a vision read of thumbnails, and a generated thumbnail image | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
+| `ELEVENLABS_API_KEY` | A spoken voice track instead of silence | [elevenlabs.io](https://elevenlabs.io/app/settings/api-keys) |
+| `PEXELS_API_KEY` | Matching stock clips instead of a plain card | [pexels.com/api](https://www.pexels.com/api/) |
+| `PIXABAY_API_KEY` | Backup stock clips if Pexels has nothing | [pixabay.com/api/docs](https://pixabay.com/api/docs/) |
+| `DISCORD_WEBHOOK_URL` | Alerts when a niche scores 80+ or a new video misses its view goal | Discord channel, Integrations, Webhooks |
+| `X_BEARER_TOKEN` | Recent posts to reply under. Drafts only. Nothing is posted. | [developer.x.com](https://developer.x.com) |
+| `SCRAPER_PROXY` | A residential proxy when Rumble shows a check page | Your proxy provider |
+
+Leave a key blank if you do not have it.
+
+### If Rumble shows "Just a moment"
+
+That is a block, not a bug. The scan stops after one retry. On your own computer, set `RUMBLE_HEADLESS=false` in `.env`, run `npm run rumble:login`, log in in the window, and press Enter. The app saves a session file. It never asks you to type a password into the terminal. If you are on a server or a VPN, add a residential address to `SCRAPER_PROXY`, or several separated by commas in `SCRAPER_PROXIES`.
+
+Scores made without Rumble videos are labeled **trend only**.
+
+## Setup commands
+
+```bash
+npm install
+npm run setup
+npm run dev
+npm run worker
+```
+
+The dashboard listens on [http://127.0.0.1:38471](http://127.0.0.1:38471).
+
+Copy the environment file and fill in only what you use:
+
+```bash
+cp .env.example .env
+```
+
+Run a scan from the **Run pipeline now** button, or from a second terminal:
+
+```bash
+npm run pipeline
+```
+
+Leave the scheduler running in its own process:
+
+```bash
+npm run worker
+```
+
+The worker uses `CRON_SCHEDULE` (default `0 */4 * * *`, every 4 hours). It does not scrape on boot unless `RUN_ON_WORKER_START=true`. The dashboard never starts Playwright, ffmpeg, or cron. Set `WORKER_URL` and the same `WORKER_API_TOKEN` on both processes.
+
+## What a run does
+
+1. Reads Google Trends daily and 4-hour RSS for `TREND_GEO`, plus politics, finance, tech, crypto, and viral-news feeds.
+2. Dedupes keywords and scores velocity from traffic, cross-feed mentions, and recency.
+3. Searches Rumble for the top keywords, one at a time by default, with a random delay between `RUMBLE_MIN_DELAY_MS` and `RUMBLE_MAX_DELAY_MS`.
+4. Reads the top 15 results: title, URL, thumbnail, views, upload time, channel, and channel audience. Audience counts are cached for 24 hours in `ChannelCache`. On Rumble the public audience number is followers. The `subscribers` JSON field on channel pages is often 0 and is not used when followers are present.
+5. Computes the breakout outlier ratio as `views / max(audience, 1)` when the audience is known. Unknown audiences are left out of the outlier average so a missing channel page cannot fake a breakout.
+6. 24-hour saturation is how many of those results were uploaded in the last 24 hours.
+7. Classifies CPM. Finance, news, politics, and tech are 1.5x. Gaming and memes are 0.6x. Everything else is 1.0x. The model picks the category. The multiplier and the 1–100 score are applied in code.
+8. Above `TITLE_SCORE_THRESHOLD` (75), and only when `OPENAI_API_KEY` is set, writes 5 titles and a two-sentence thumbnail brief.
+9. Above `ALERT_SCORE_THRESHOLD` (80), posts a Discord embed when `DISCORD_WEBHOOK_URL` is set. Telegram is optional and needs both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+
+If Rumble returns a captcha or a Cloudflare challenge, the scan stops. It does not retry the block.
+
+Without `OPENAI_API_KEY`, a keyword classifier supplies the CPM tier and title generation is skipped. The pipeline still finishes.
+
+X (Twitter) trends are optional. Set `X_BEARER_TOKEN` to enable them. If the token is missing or rejected, that source is skipped.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dashboard on port 38471 |
+| `npm run worker` | Scheduler process |
+| `npm run pipeline` | One scan in the foreground |
+| `npm run probe:trends` | Print the live trend list and exit |
+| `npm run probe:rumble -- bitcoin` | Search Rumble for one keyword and print the parsed rows |
+| `npm run seed:demo` | Load live trends plus a sample board so the desk is not empty |
+| `npm test` | Parser, velocity, score, and alert-payload tests |
+| `npm run build` | Production build |
+
+`POST /api/pipeline/run` asks the worker to start a scan and returns immediately. `GET /api/pipeline/status` reads Postgres. `GET /api/niches` accepts `q`, `cpmTier`, `category`, `minScore`, `from`, `to`, `sort`, `limit`, and `offset`. Video and thumbnail links are either an object-storage URL or `/api/media/...`, which streams the file from the worker.
+
+## Environment
+
+Every variable is documented in `.env.example`. `DATABASE_URL` is a Postgres connection string. Locally that can be the Docker database above, or the Railway Postgres URL.
+
+`SCRAPER_PROXY` is optional (`http://user:pass@host:port`). `RUMBLE_CONCURRENCY` defaults to 1. `RUMBLE_BROWSER_CHANNEL=chrome` uses a system Chrome when you have one.
+
+## Known limits
+
+Rumble sits behind Cloudflare. From a datacenter IP the stealth browser often stops on the “Just a moment…” challenge. The scan records that as `blocked` and keeps whatever it already parsed. A residential `SCRAPER_PROXY` is the practical fix. Selectors were checked against the public search HTML from 7 September 2026 (`li.video-listing-entry`, `h3.video-item--title`, `div.video-item--views`, `time[datetime]`, `a.video-item--by-a`) and the channel follower markup (`53.4K Followers`, JSON `"followers"`). A fixture of that markup is in `fixtures/rumble-search.html` and is covered by `npm test`.
+
+Manual runs from the dashboard call the worker. The Next.js server only reads and writes Postgres. Playwright and ffmpeg stay in the worker process, which is what you deploy to Railway.
+
+`npm run seed:demo` mixes live trend rows with a labeled sample of supply, including the archived Bitcoin search parsed by the same scraper. Sample rows are badged in the UI.
+
+## Content and growth engine
+
+The same worker also runs three more schedules:
+
+- `HOMEPAGE_CRON` (default every 2 hours) reads the Rumble homepage, Trending, and Editor's Picks. Small channels on those pages are sent to vision, or to a local pattern guess when `OPENAI_API_KEY` is empty. Those patterns are written into thumbnail briefs.
+- `RENDER_CRON` (default every minute) renders one queued video at a time.
+- `AB_CRON` (default every 30 minutes) checks registered Rumble URLs. A miss inside the first two hours sends a Discord payload for Variant B.
+
+Install ffmpeg before rendering:
+
+```bash
+sudo apt-get install -y ffmpeg
+ffmpeg -version
+```
+
+`fluent-ffmpeg` calls that local binary. Without `ELEVENLABS_API_KEY` the voice track is silent. Without `PEXELS_API_KEY` and `PIXABAY_API_KEY` the B-roll is a labeled color plate. The script is original commentary built from up to three source articles. It does not paste the articles into the timeline.
+
+```bash
+npm run render:sample
+```
+
+Files land in `RENDERS_DIR` (default `data/renders`). The dashboard shows the long video, the 45-second vertical Short, the pinned comment, and the X drafts. Those drafts have copy buttons and open an X compose window. The app does not post to X.
+
+Save a creator session on a machine with a display. The script never asks for a password:
+
+```bash
+npm run rumble:login
+```
+
+That writes `secrets/rumble-storage.json`. Set `ENABLE_STUDIO_SWAP=true` only after that file exists. The A/B watchdog can then try a title swap with the saved session.
+
+The portfolio holds at most three channels. Each one shows niche keywords, tracked videos, views per day, estimated RPM, and a Kill, Hold, or Scale call after 30 days of history.

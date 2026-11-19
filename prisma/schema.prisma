@@ -1,0 +1,250 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model PipelineRun {
+  id         String    @id @default(cuid())
+  status     String
+  trigger    String
+  startedAt  DateTime?
+  finishedAt DateTime?
+  trendCount Int       @default(0)
+  nicheCount Int       @default(0)
+  videoCount Int       @default(0)
+  alertCount Int       @default(0)
+  error      String?
+  createdAt  DateTime  @default(now())
+  logs       RunLog[]
+  trends     Trend[]
+  niches     Niche[]
+
+  @@index([status, createdAt])
+}
+
+model RunLog {
+  id        String      @id @default(cuid())
+  runId     String
+  run       PipelineRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  level     String
+  message   String
+  createdAt DateTime    @default(now())
+
+  @@index([runId, createdAt])
+}
+
+model Trend {
+  id          String      @id @default(cuid())
+  runId       String
+  run         PipelineRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  keyword     String
+  source      String
+  category    String
+  traffic     Float       @default(0)
+  velocity    Float       @default(0)
+  mentions    Int         @default(1)
+  geo         String?
+  publishedAt DateTime?
+  fetchedAt   DateTime    @default(now())
+
+  @@index([runId, velocity])
+  @@index([keyword])
+}
+
+model Niche {
+  id               String        @id @default(cuid())
+  runId            String
+  run              PipelineRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  keyword          String
+  category         String
+  velocity         Float
+  saturation24h    Int
+  avgViews         Float
+  medianViews      Float
+  avgOutlierRatio  Float
+  maxOutlierRatio  Float
+  smallChannelWins Int
+  cpmTier          String
+  cpmMultiplier    Float
+  opportunityScore Float
+  scoreBreakdown   String
+  reasoning        String
+  titles           String
+  thumbnailBrief   String?
+  variants         String        @default("")
+  supplyMode       String        @default("live")
+  alertSent        Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  videos           RumbleVideo[]
+
+  @@index([opportunityScore])
+  @@index([runId])
+  @@index([createdAt])
+  @@index([cpmTier])
+  @@index([category])
+}
+
+model RumbleVideo {
+  id           String    @id @default(cuid())
+  nicheId      String
+  niche        Niche     @relation(fields: [nicheId], references: [id], onDelete: Cascade)
+  title        String
+  url          String
+  thumbnail    String?
+  views        Int       @default(0)
+  viewsText    String?
+  uploadText   String?
+  uploadedAt   DateTime?
+  channelName  String?
+  channelUrl   String?
+  subscribers  Int?
+  outlierRatio Float?
+  isLast24h    Boolean   @default(false)
+  position     Int
+
+  @@index([nicheId])
+}
+
+model ChannelCache {
+  id          String   @id @default(cuid())
+  channelUrl  String   @unique
+  channelName String?
+  subscribers Int?
+  fetchedAt   DateTime @default(now())
+}
+
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model PortfolioChannel {
+  id             String         @id @default(cuid())
+  name           String
+  slug           String         @unique
+  nicheKeywords  String
+  rumbleUrl      String?
+  estimatedRpm   Float          @default(0)
+  createdAt      DateTime       @default(now())
+  renders        RenderJob[]
+  drafts         XDraft[]
+  tracked        TrackedVideo[]
+
+  @@index([createdAt])
+}
+
+model VisualPatternRecord {
+  id           String   @id @default(cuid())
+  source       String
+  title        String
+  durationText String?
+  thumbnailUrl String?
+  channelName  String?
+  channelUrl   String?
+  subscribers  Int?
+  smallChannel Boolean  @default(false)
+  palette      String
+  framing      String
+  textStyle    String
+  emotion      String
+  notes        String
+  fetchedAt    DateTime @default(now())
+
+  @@index([fetchedAt])
+  @@index([smallChannel])
+}
+
+model RenderJob {
+  id               String           @id @default(cuid())
+  channelId        String
+  channel          PortfolioChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  keyword          String
+  status           String
+  progress         Int              @default(0)
+  stage            String           @default("queued")
+  script           String?
+  voicePath        String?
+  srtPath          String?
+  videoPath        String?
+  shortPath        String?
+  teaserPath       String?
+  shortDescription String?
+  pinnedComment    String?
+  hookLabel        String?
+  thumbnailPath    String?
+  description      String?
+  tags             String?
+  error            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  logs             RenderLog[]
+
+  @@index([status, createdAt])
+  @@index([channelId])
+}
+
+model RenderLog {
+  id        String    @id @default(cuid())
+  jobId     String
+  job       RenderJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  level     String
+  message   String
+  createdAt DateTime  @default(now())
+
+  @@index([jobId, createdAt])
+}
+
+model XDraft {
+  id          String           @id @default(cuid())
+  channelId   String
+  channel     PortfolioChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  keyword     String
+  teaserPath  String?
+  threadHook  String
+  replies     String
+  rumbleUrl   String?
+  sourcePosts String?
+  createdAt   DateTime         @default(now())
+
+  @@index([channelId, createdAt])
+}
+
+model TrackedVideo {
+  id             String           @id @default(cuid())
+  channelId      String
+  channel        PortfolioChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  url            String
+  title          String?
+  variant        String           @default("A")
+  publishedAt    DateTime         @default(now())
+  views          Int              @default(0)
+  viewThreshold  Int              @default(100)
+  windowHours    Int              @default(2)
+  status         String           @default("watching")
+  variantBTitle  String?
+  variantBThumb  String?
+  swapPayload    String?
+  alertSent      Boolean          @default(false)
+  lastCheckedAt  DateTime?
+  checks         AbCheck[]
+
+  @@index([channelId, status])
+  @@index([publishedAt])
+}
+
+model AbCheck {
+  id         String       @id @default(cuid())
+  trackedId  String
+  tracked    TrackedVideo @relation(fields: [trackedId], references: [id], onDelete: Cascade)
+  views      Int
+  note       String?
+  checkedAt  DateTime     @default(now())
+
+  @@index([trackedId, checkedAt])
+}

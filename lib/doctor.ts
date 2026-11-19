@@ -1,0 +1,110 @@
+import { execFile } from "child_process";
+import { existsSync } from "fs";
+import { promisify } from "util";
+import { prisma } from "@/lib/db";
+import { getConfig } from "@/lib/env";
+import type { DoctorCheck } from "@/lib/doctor-types";
+import { profileDir, proxyList, storageStatePath } from "@/lib/scrapers/session-fetch";
+
+const exec = promisify(execFile);
+
+export type { DoctorCheck };
+
+async function commandOk(command: string, args: string[]): Promise<boolean> {
+  try {
+    await exec(command, args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function runDoctor(): Promise<DoctorCheck[]> {
+  const config = getConfig();
+  const ffmpeg = await commandOk("ffmpeg", ["-version"]);
+  const ffprobe = await commandOk("ffprobe", ["-version"]);
+  let browser = false;
+  try {
+    const { chromium } = await import("playwright");
+    browser = chromium.executablePath() ? existsSync(chromium.executablePath()) : false;
+  } catch {
+    browser = false;
+  }
+  let database = false;
+  let databaseDetail = "Could not open the SQLite file.";
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    database = true;
+    databaseDetail = "Postgres is ready.";
+  } catch (error) {
+    databaseDetail = error instanceof Error ? error.message : databaseDetail;
+  }
+  const proxy = proxyList();
+  const session = storageStatePath();
+  const profile = profileDir();
+  return [
+    {
+      id: "ffmpeg",
+      label: "ffmpeg",
+      ok: ffmpeg && ffprobe,
+      detail: ffmpeg ? "ffmpeg and ffprobe are on your PATH." : "ffmpeg was not found.",
+      fix: "macOS: brew install ffmpeg. Windows: winget install Gyan.FFmpeg. Linux: sudo apt-get install -y ffmpeg. Then open a new terminal.",
+    },
+    {
+      id: "playwright",
+      label: "Playwright browser",
+      ok: browser,
+      detail: browser ? "Chromium is installed for Playwright." : "The Playwright Chromium build is missing.",
+      fix: "Run npx playwright install chromium.",
+    },
+    {
+      id: "database",
+      label: "Database",
+      ok: database,
+      detail: databaseDetail,
+      fix: "Run npx prisma db push from the project folder.",
+    },
+    {
+      id: "openai",
+      label: "OpenAI",
+      ok: Boolean(config.openaiKey),
+      detail: config.openaiKey ? `Key is set. Model ${config.openaiModel}. Vision ${config.visionModel}.` : "No key. Titles, scripts, and thumbnails use the local writer.",
+      fix: "Create a key at https://platform.openai.com/api-keys and put it in OPENAI_API_KEY.",
+    },
+    {
+      id: "elevenlabs",
+      label: "ElevenLabs",
+      ok: Boolean(config.elevenLabsKey),
+      detail: config.elevenLabsKey ? "Voice key is set." : "No key. Renders use a silent audio track.",
+      fix: "Create a key at https://elevenlabs.io/app/settings/api-keys and set ELEVENLABS_API_KEY.",
+    },
+    {
+      id: "pexels",
+      label: "Pexels or Pixabay",
+      ok: Boolean(config.pexelsKey || config.pixabayKey),
+      detail: config.pexelsKey || config.pixabayKey ? "A stock-video key is set." : "No stock key. B-roll is a plain title card.",
+      fix: "Get a free key at https://www.pexels.com/api/ or https://pixabay.com/api/docs/ and set PEXELS_API_KEY or PIXABAY_API_KEY.",
+    },
+    {
+      id: "discord",
+      label: "Discord alerts",
+      ok: config.discordWebhook.startsWith("https://discord.com/api/webhooks/") || config.discordWebhook.startsWith("https://discordapp.com/api/webhooks/"),
+      detail: config.discordWebhook ? "A webhook URL is set." : "No webhook. Alerts stay in the dashboard.",
+      fix: "In Discord, channel settings, Integrations, Webhooks, New Webhook. Paste the URL into DISCORD_WEBHOOK_URL.",
+    },
+    {
+      id: "proxy",
+      label: "Proxy",
+      ok: proxy.length > 0,
+      detail: proxy.length ? `${proxy.length} proxy address${proxy.length === 1 ? "" : "es"} configured.` : "No proxy. Fine on a home connection. A datacenter IP is often blocked.",
+      fix: "Set SCRAPER_PROXY or a comma-separated SCRAPER_PROXIES list. Use a residential proxy if Rumble shows a check page.",
+    },
+    {
+      id: "session",
+      label: "Rumble session",
+      ok: Boolean((session && existsSync(session)) || (profile && existsSync(profile))),
+      detail: session && existsSync(session) ? `Session file found at ${session}.` : profile && existsSync(profile) ? `Browser profile folder found at ${profile}.` : "No saved login yet.",
+      fix: "On a computer with a screen, run npm run rumble:login. Set RUMBLE_HEADLESS=false the first time if a check page appears.",
+    },
+  ];
+}
