@@ -51,6 +51,10 @@ export type AppConfig = {
   enableStudioSwap: boolean;
   rumbleStorageState: string;
   maxChannels: number;
+  competitorCron: string;
+  myChannelCron: string;
+  competitorSpikeMultiplier: number;
+  myChannelUrl: string;
 };
 
 export function getConfig(): AppConfig {
@@ -94,5 +98,9 @@ export function getConfig(): AppConfig {
     enableStudioSwap: flag("ENABLE_STUDIO_SWAP"),
     rumbleStorageState: process.env.RUMBLE_STORAGE_STATE?.trim() || "./secrets/rumble-storage.json",
     maxChannels: Math.min(3, Math.max(1, intEnv("MAX_CHANNELS", 3))),
+    competitorCron: process.env.COMPETITOR_CRON?.trim() || "0 */6 * * *",
+    myChannelCron: process.env.MY_CHANNEL_CRON?.trim() || "15 */6 * * *",
+    competitorSpikeMultiplier: Number(process.env.COMPETITOR_SPIKE_MULTIPLIER || "2.2") || 2.2,
+    myChannelUrl: process.env.MY_CHANNEL_URL?.trim() ?? "",
   };
 }
