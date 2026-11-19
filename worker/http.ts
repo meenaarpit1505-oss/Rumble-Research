@@ -12,6 +12,13 @@ import { ensureDir, renderDir } from "@/lib/media/ffmpeg";
 import { passwordsMatch } from "@/lib/password";
 import { checkTrackedVideos } from "@/lib/optimization/ab-rotator";
 import { enqueuePipeline } from "@/lib/pipeline/control";
+import {
+  scanAllCompetitorsOnWorker,
+  scanCompetitorChannelOnWorker,
+  scanSingleKeywordOnWorker,
+  scanVideoUrlOnWorker,
+  syncMyChannelOnWorker,
+} from "@/lib/scrapers/channel-scanner";
 import { contentTypeFor, openStoredObject, publishMedia, rendersDir } from "@/lib/storage";
 
 const MAX_BODY = 1_000_000;
@@ -158,6 +165,51 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       return;
     }
     sendJson(response, 400, { error: "Unknown worker action." });
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/keywords/scan") {
+    const body = await readJson(request);
+    const keyword = String(body.keyword ?? "").trim();
+    if (!keyword) {
+      sendJson(response, 400, { error: "keyword is required." });
+      return;
+    }
+    const result = await scanSingleKeywordOnWorker(keyword, {
+      velocity: typeof body.velocity === "number" ? body.velocity : undefined,
+      categoryHint: typeof body.categoryHint === "string" ? body.categoryHint : undefined,
+    });
+    sendJson(response, 200, result);
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/video/inspect") {
+    const body = await readJson(request);
+    const videoUrl = String(body.url ?? "").trim();
+    if (!videoUrl) {
+      sendJson(response, 400, { error: "url is required." });
+      return;
+    }
+    const result = await scanVideoUrlOnWorker(videoUrl);
+    sendJson(response, 200, result);
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/competitors/scan") {
+    const body = await readJson(request);
+    const competitorId = String(body.competitorId ?? "").trim();
+    if (competitorId) {
+      const result = await scanCompetitorChannelOnWorker(competitorId);
+      sendJson(response, 200, result);
+      return;
+    }
+    const result = await scanAllCompetitorsOnWorker();
+    sendJson(response, 200, result);
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/my-channel/sync") {
+    const body = await readJson(request);
+    const channelUrl = typeof body.channelUrl === "string" ? body.channelUrl.trim() : undefined;
+    const tryStudioSession = Boolean(body.tryStudioSession);
+    const result = await syncMyChannelOnWorker(channelUrl, { tryStudioSession });
+    sendJson(response, 200, result);
     return;
   }
   sendJson(response, 404, { error: "Not found." });

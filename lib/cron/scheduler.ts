@@ -3,6 +3,7 @@ import { getConfig } from "@/lib/env";
 import { enqueuePipeline } from "@/lib/pipeline/control";
 import { processNextJob } from "@/lib/media/assembler";
 import { scanHomepage } from "@/lib/scrapers/homepage";
+import { scanAllCompetitorsOnWorker, syncMyChannelOnWorker } from "@/lib/scrapers/channel-scanner";
 import { checkTrackedVideos } from "@/lib/optimization/ab-rotator";
 
 let started = false;
@@ -59,6 +60,26 @@ export function startScheduler() {
         console.error(`[error] Render queue failed: ${error instanceof Error ? error.message : "unknown"}`);
       }
     }, { noOverlap: true, name: "rumble-render" });
+  }
+  if (cron.validate(config.competitorCron)) {
+    cron.schedule(config.competitorCron, async () => {
+      try {
+        const result = await scanAllCompetitorsOnWorker();
+        console.log(`[info] Competitor cron scanned ${result.scanned} channels (${result.alertsCreated} alerts). ${result.blocked ?? ""}`);
+      } catch (error) {
+        console.error(`[error] Competitor cron failed: ${error instanceof Error ? error.message : "unknown"}`);
+      }
+    }, { noOverlap: true, name: "rumble-competitors" });
+  }
+  if (cron.validate(config.myChannelCron)) {
+    cron.schedule(config.myChannelCron, async () => {
+      try {
+        const result = await syncMyChannelOnWorker();
+        console.log(`[info] My Channel cron synced ${result.videoCount} videos. ${result.blocked ?? ""}`);
+      } catch {
+        // Skip silently when My Channel URL has not been configured yet
+      }
+    }, { noOverlap: true, name: "rumble-my-channel" });
   }
   started = true;
   const next = task.getNextRun();

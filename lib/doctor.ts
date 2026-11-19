@@ -1,7 +1,7 @@
 import { execFile } from "child_process";
 import { existsSync } from "fs";
 import { promisify } from "util";
-import { prisma } from "@/lib/db";
+import { friendlyDbError, prisma } from "@/lib/db";
 import { getConfig } from "@/lib/env";
 import type { DoctorCheck } from "@/lib/doctor-types";
 import { profileDir, proxyList, storageStatePath } from "@/lib/scrapers/session-fetch";
@@ -37,11 +37,32 @@ export async function runDoctor(): Promise<DoctorCheck[]> {
     database = true;
     databaseDetail = "Postgres is ready.";
   } catch (error) {
-    databaseDetail = error instanceof Error ? error.message : databaseDetail;
+    databaseDetail = friendlyDbError(error, databaseDetail);
   }
   const proxy = proxyList();
   const session = storageStatePath();
   const profile = profileDir();
+  let competitorCount = 0;
+  let keywordSnapshotCount = 0;
+  let myChannelConfigured = Boolean(config.myChannelUrl);
+  let myChannelDetail = config.myChannelUrl ? `Channel URL set (${config.myChannelUrl}).` : "No Rumble channel URL saved yet.";
+  if (database) {
+    try {
+      const [comp, snaps, myProf] = await Promise.all([
+        prisma.competitorChannel.count(),
+        prisma.keywordSnapshot.count(),
+        prisma.myChannelProfile.findFirst({ select: { channelUrl: true, name: true, videoCount: true } }),
+      ]);
+      competitorCount = comp;
+      keywordSnapshotCount = snaps;
+      if (myProf) {
+        myChannelConfigured = true;
+        myChannelDetail = `${myProf.name} (${myProf.channelUrl}) · ${myProf.videoCount} videos tracked.`;
+      }
+    } catch {
+      // tables may not be migrated yet
+    }
+  }
   return [
     {
       id: "ffmpeg",
@@ -105,6 +126,31 @@ export async function runDoctor(): Promise<DoctorCheck[]> {
       ok: Boolean((session && existsSync(session)) || (profile && existsSync(profile))),
       detail: session && existsSync(session) ? `Session file found at ${session}.` : profile && existsSync(profile) ? `Browser profile folder found at ${profile}.` : "No saved login yet.",
       fix: "On a computer with a screen, run npm run rumble:login. Set RUMBLE_HEADLESS=false the first time if a check page appears.",
+    },
+    {
+      id: "keywords-generator",
+      label: "Keyword explorer & SEO generator",
+      ok: database,
+      detail: database
+        ? `Ready (${keywordSnapshotCount} keyword snapshot${keywordSnapshotCount === 1 ? "" : "s"} stored). Local free generator is active${config.openaiKey ? " + OpenAI enabled" : ""}.`
+        : "Waiting for Postgres connection.",
+      fix: "Run npx prisma migrate deploy and npm run seed:demo to load initial keyword snapshots.",
+    },
+    {
+      id: "competitor-tracker",
+      label: "Competitor channel tracker",
+      ok: database,
+      detail: database
+        ? `Tracking ${competitorCount} competitor channel${competitorCount === 1 ? "" : "s"} on schedule ${config.competitorCron}.`
+        : "Waiting for Postgres connection.",
+      fix: "Open /competitors to add any Rumble /c/... or /user/... channel.",
+    },
+    {
+      id: "my-channel",
+      label: "My Channel stats",
+      ok: myChannelConfigured,
+      detail: myChannelDetail,
+      fix: "Open /my-channel and save your public Rumble channel URL (/c/... or /user/...) to auto-import videos.",
     },
   ];
 }
