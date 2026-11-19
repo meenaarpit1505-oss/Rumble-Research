@@ -61,6 +61,10 @@ The dashboard does not need OpenAI, ElevenLabs, Pexels, Discord, or proxy keys. 
 | `HOMEPAGE_CRON` | no | Default `0 */2 * * *` |
 | `AB_CRON` | no | Default `*/30 * * * *` |
 | `RENDER_CRON` | no | Default `* * * * *` |
+| `COMPETITOR_CRON` | no | Competitor channel snapshots. Default `0 */6 * * *` (every 6h) |
+| `MY_CHANNEL_CRON` | no | My Channel stats sync. Default `15 */6 * * *` (every 6h) |
+| `COMPETITOR_SPIKE_MULTIPLIER` | no | Outlier spike alert multiplier vs channel avg views. Default `2.2` |
+| `MY_CHANNEL_URL` | no | Optional default Rumble URL for `/my-channel` (can also be saved in UI) |
 | `RUN_ON_WORKER_START` | no | `true` runs one pipeline after boot. Default off |
 | `ALERT_SCORE_THRESHOLD` | no | Default `80` |
 | `TITLE_SCORE_THRESHOLD` | no | Default `75` |

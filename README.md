@@ -1,6 +1,15 @@
 # Rumble Radar
 
-Find a niche, record a commentary, and upload it. The score is calculated in the app. Missing API keys do not crash anything. They turn off the extra features and say so on the Setup page.
+Find a niche, explore keywords, generate Rumble SEO packages, track competitors, monitor your own channel stats, record a commentary, and upload it. Every feature works 100% free out of the box using public Rumble pages, free RSS feeds (Google Trends + news desks), and the local template/mining engine. Missing API keys do not crash anything. They turn off the extra features and say so on the Setup page.
+
+## Pages in the VidIQ-for-Rumble suite
+
+- **`/` (Research Desk)**: High-CPM niche discovery board, live pipeline logs, and the Growth Desk (render queue, X drafts, A/B watchdog, homepage visual patterns).
+- **`/keywords` (Keyword & Trending Topic Explorer)**: Type any keyword for a Rumble-specific read (result count, competition level, top & recent videos with upload age, 24h saturation, views/followers outlier ratio, related keywords mined from competing titles, and Opportunity Score), plus a Trending Topics overlay (Google Trends + News RSS + optional X) and saved keywords watchlist with Postgres snapshot history charts.
+- **`/generate` (Title, Description & Tag Generator)**: Input a topic, keyword, draft title, or Rumble video URL. Outputs 10 title options (with CTR score and character count), a full SEO description (hook, summary, timestamps placeholder, CTA, hashtags), and 15–25 tags scored by frequency and performance in current Rumble results. Works free locally (or uses `OPENAI_API_KEY` if set), with one-click copy buttons and saved history.
+- **`/competitors` (Competitor Channel Tracking)**: Track any number of Rumble channels (`/c/...` or `/user/...`, no 3-channel cap). Worker cron (`COMPETITOR_CRON`, every 6h by default) snapshots followers, videos, views, and upload times. Shows growth charts, upload cadence, best upload days/hours, top 7d/30d videos, outliers, and in-app + Discord/Telegram alerts for new uploads and view spikes.
+- **`/my-channel` (My Channel Stats Dashboard)**: Enter your Rumble channel URL once to auto-import all public videos and track followers/views over time. Includes KPI cards (7d/30d growth), growth charts, sortable per-video table, best-performing topics and upload windows, plain-English recommendations, manual/session Studio metrics (Revenue, CTR, Watch Time), and integration with `PortfolioChannel` / `TrackedVideo`.
+- **`/start` (Create & Upload Wizard)** & **`/setup` (Doctor Checklist)**.
 
 ## Quick start in 15 minutes
 
@@ -134,11 +143,13 @@ Manual runs from the dashboard call the worker. The Next.js server only reads an
 
 ## Content and growth engine
 
-The same worker also runs three more schedules:
+The same worker also runs five more schedules:
 
 - `HOMEPAGE_CRON` (default every 2 hours) reads the Rumble homepage, Trending, and Editor's Picks. Small channels on those pages are sent to vision, or to a local pattern guess when `OPENAI_API_KEY` is empty. Those patterns are written into thumbnail briefs.
 - `RENDER_CRON` (default every minute) renders one queued video at a time.
 - `AB_CRON` (default every 30 minutes) checks registered Rumble URLs. A miss inside the first two hours sends a Discord payload for Variant B.
+- `COMPETITOR_CRON` (default `0 */6 * * *`, every 6 hours) snapshots all tracked competitor channels (`/competitors`), records follower & view growth, and fires in-app + Discord/Telegram alerts when a new upload lands or a video spikes above `COMPETITOR_SPIKE_MULTIPLIER` (default `2.2x` channel average).
+- `MY_CHANNEL_CRON` (default `15 */6 * * *`, every 6 hours) syncs your configured Rumble channel (`MY_CHANNEL_URL` or saved in `/my-channel`) and updates follower/view snapshots and `TrackedVideo` rows.
 
 Install ffmpeg before rendering:
 
