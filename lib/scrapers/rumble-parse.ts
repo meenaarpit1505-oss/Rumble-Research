@@ -7,6 +7,7 @@ export type ScrapedVideo = {
   title: string;
   url: string;
   thumbnail: string | null;
+  durationText?: string | null;
   views: number;
   viewsText: string | null;
   uploadText: string | null;
@@ -153,6 +154,12 @@ function parseCard(
     return absolutizeRumble(src);
   }, null);
 
+  const durationText = attempt(() => {
+    const el = root.find(".video-item--duration, [class*='duration']").first();
+    const raw = cleanText(el.attr("data-value") || el.text() || "");
+    return raw || null;
+  }, null);
+
   const views = attempt(() => {
     const el = firstElement($, root, VIEW_SELECTORS);
     if (el) return readCount(el);
@@ -180,6 +187,7 @@ function parseCard(
     title,
     url,
     thumbnail,
+    durationText,
     views: views.value,
     viewsText: views.text || null,
     uploadText: time.text,
