@@ -55,6 +55,16 @@ export type AppConfig = {
   myChannelCron: string;
   competitorSpikeMultiplier: number;
   myChannelUrl: string;
+  videoLlmBaseUrl: string;
+  videoLlmModel: string;
+  videoLlmApiKey: string;
+  kokoroUrl: string;
+  kokoroCli: string;
+  kokoroVoice: string;
+  whisperUrl: string;
+  whisperCli: string;
+  musetalkUrl: string;
+  videoAssetsDir: string;
 };
 
 export function getConfig(): AppConfig {
@@ -102,5 +112,15 @@ export function getConfig(): AppConfig {
     myChannelCron: process.env.MY_CHANNEL_CRON?.trim() || "15 */6 * * *",
     competitorSpikeMultiplier: Number(process.env.COMPETITOR_SPIKE_MULTIPLIER || "2.2") || 2.2,
     myChannelUrl: process.env.MY_CHANNEL_URL?.trim() ?? "",
+    videoLlmBaseUrl: process.env.VIDEO_LLM_BASE_URL?.trim() || "http://localhost:11434/v1",
+    videoLlmModel: process.env.VIDEO_LLM_MODEL?.trim() || "llama3.2",
+    videoLlmApiKey: process.env.VIDEO_LLM_API_KEY?.trim() ?? "",
+    kokoroUrl: process.env.KOKORO_URL?.trim() ?? "",
+    kokoroCli: process.env.KOKORO_CLI?.trim() ?? "",
+    kokoroVoice: process.env.KOKORO_VOICE?.trim() || "af_heart",
+    whisperUrl: process.env.WHISPER_URL?.trim() ?? "",
+    whisperCli: process.env.WHISPER_CLI?.trim() ?? "",
+    musetalkUrl: process.env.MUSETALK_URL?.trim() ?? "",
+    videoAssetsDir: process.env.VIDEO_ASSETS_DIR?.trim() ?? "",
   };
 }
