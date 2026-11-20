@@ -6,7 +6,8 @@ Find a niche, explore keywords, generate Rumble SEO packages, track competitors,
 
 - **`/` (Research Desk)**: High-CPM niche discovery board, live pipeline logs, and the Growth Desk (render queue, X drafts, A/B watchdog, homepage visual patterns).
 - **`/keywords` (Keyword & Trending Topic Explorer)**: Type any keyword for a Rumble-specific read (result count, competition level, top & recent videos with upload age, 24h saturation, views/followers outlier ratio, related keywords mined from competing titles, and Opportunity Score), plus a Trending Topics overlay (Google Trends + News RSS + optional X) and saved keywords watchlist with Postgres snapshot history charts.
-- **`/generate` (Title, Description & Tag Generator)**: Input a topic, keyword, draft title, or Rumble video URL. Outputs 10 title options (with CTR score and character count), a full SEO description (hook, summary, timestamps placeholder, CTA, hashtags), and 15–25 tags scored by frequency and performance in current Rumble results. Works free locally (or uses `OPENAI_API_KEY` if set), with one-click copy buttons and saved history.
+- **`/generate` (Title, Description & Tag Generator)**: Input a topic, keyword, draft title, or Rumble video URL. Outputs 10 title options (with CTR score and character count), a full SEO description (hook, summary, timestamps placeholder, hashtags), and 15–25 tags scored by frequency and performance in current Rumble results. Works free locally (or uses `OPENAI_API_KEY` if set), with one-click copy buttons and saved history.
+- **`/video-generator` (Local-First AI Video Generator)**: Chat-driven split-screen workspace where you paste a script, upload background screenshots/diagrams, and upload a talking avatar (portrait image or `.webm`/`.mp4` green-screen video). Automatically builds a storyboard, synthesizes voiceover & word-level timestamps, previews live at 30fps via `@remotion/player`, and exports a 1920×1080 H.264 MP4 on the worker via `@remotion/renderer`. Includes a one-click **Load Demo Project** mode that previews and exports a real 1080p MP4 immediately with zero Python models, zero LLMs, and no internet.
 - **`/competitors` (Competitor Channel Tracking)**: Track any number of Rumble channels (`/c/...` or `/user/...`, no 3-channel cap). Worker cron (`COMPETITOR_CRON`, every 6h by default) snapshots followers, videos, views, and upload times. Shows growth charts, upload cadence, best upload days/hours, top 7d/30d videos, outliers, and in-app + Discord/Telegram alerts for new uploads and view spikes.
 - **`/my-channel` (My Channel Stats Dashboard)**: Enter your Rumble channel URL once to auto-import all public videos and track followers/views over time. Includes KPI cards (7d/30d growth), growth charts, sortable per-video table, best-performing topics and upload windows, plain-English recommendations, manual/session Studio metrics (Revenue, CTR, Watch Time), and integration with `PortfolioChannel` / `TrackedVideo`.
 - **`/start` (Create & Upload Wizard)** & **`/setup` (Doctor Checklist)**.
@@ -175,3 +176,26 @@ npm run rumble:login
 That writes `secrets/rumble-storage.json`. Set `ENABLE_STUDIO_SWAP=true` only after that file exists. The A/B watchdog can then try a title swap with the saved session.
 
 The portfolio holds at most three channels. Each one shows niche keywords, tracked videos, views per day, estimated RPM, and a Kill, Hold, or Scale call after 30 days of history.
+
+## Local-First Video Generator (`/video-generator`)
+
+`/video-generator` turns a technical script, background screenshots/diagrams, and a talking avatar into a 1920×1080 (30fps, H.264 MP4 + AAC audio) explainer video for your Rumble channel.
+
+### How it works (and why Demo Mode works out of the box)
+
+1. **Storyboarding (`lib/video/storyboard.ts`)**: Uses the Vercel AI SDK (`generateObject()` + `@ai-sdk/openai-compatible`) against a local LLM such as Ollama (`VIDEO_LLM_BASE_URL`, default `http://localhost:11434/v1`). When no local LLM is running, it automatically falls back to a deterministic local storyboarder that splits your script into sections, assigns uploaded images round-robin, uses the `hero` avatar layout for intro/outro and `pip` in between, and applies follow-up chat layout instructions.
+2. **Voice & Word Timestamps (`lib/video/providers/tts.ts`, `lib/video/providers/whisper.ts`)**: Connects to local **Kokoro TTS** (`KOKORO_URL` / `KOKORO_CLI`) and local **Whisper** (`WHISPER_URL` / `WHISPER_CLI`). When not installed, it generates a clean local WAV voice cadence track and estimates word-level `{word, startFrame, endFrame}` timings from word length, punctuation pauses, and speaking rate.
+3. **Avatar Overlay (`lib/video/providers/avatar.ts`)**: Connects to local **MuseTalk** (`MUSETALK_URL`) for portrait lip-sync, or runs `ffmpeg` `chromakey` on uploaded green-screen `.mp4`/`.webm` videos to produce transparent WebM VP9 alpha overlays. When MuseTalk is not running, static portraits animate with an audio-reactive talking scale and glow effect.
+4. **Remotion Compositor & Worker Renderer (`remotion/`, `lib/video/remotion-render.ts`)**: Shares the exact same `<ExplainerVideo />` composition (`<AnimatedBackground />`, `<AvatarOverlay />`, `<DynamicCaptions />`, `<AudioTrack />`) between `@remotion/player` in the browser and `renderMedia()` on the worker.
+
+### Optional local AI setup (Ollama, Kokoro, Whisper, MuseTalk)
+
+All local models are optional:
+
+- **Ollama (AI Director)**: Install from [ollama.com](https://ollama.com), run `ollama pull llama3.2`, and set `VIDEO_LLM_BASE_URL="http://localhost:11434/v1"` and `VIDEO_LLM_MODEL="llama3.2"`.
+- **Python FastAPI Video Bridge (`/services/video-bridge`)**: A ready-to-run FastAPI server wrapping `kokoro`, `faster-whisper`, and `MuseTalk` is included in [`services/video-bridge/README.md`](services/video-bridge/README.md). Start it on port `8090` and set `KOKORO_URL`, `WHISPER_URL`, and `MUSETALK_URL` to `http://127.0.0.1:8090`.
+
+### Remotion License Note
+
+This project uses [Remotion](https://www.remotion.dev) (`remotion`, `@remotion/player`, `@remotion/bundler`, `@remotion/renderer`) for local video preview and rendering. Remotion is **free for individuals and small companies/teams of up to 3 people** under the [Remotion License](https://www.remotion.dev/license). Larger commercial teams (4+ people) must obtain a company license from Remotion.
+

@@ -65,6 +65,16 @@ The dashboard does not need OpenAI, ElevenLabs, Pexels, Discord, or proxy keys. 
 | `MY_CHANNEL_CRON` | no | My Channel stats sync. Default `15 */6 * * *` (every 6h) |
 | `COMPETITOR_SPIKE_MULTIPLIER` | no | Outlier spike alert multiplier vs channel avg views. Default `2.2` |
 | `MY_CHANNEL_URL` | no | Optional default Rumble URL for `/my-channel` (can also be saved in UI) |
+| `VIDEO_ASSETS_DIR` | no | Optional directory for `/video-generator` uploads & renders (defaults to `RENDERS_DIR`) |
+| `VIDEO_LLM_BASE_URL` | no | Local OpenAI-compatible LLM endpoint for `/video-generator` AI Director. Default `http://localhost:11434/v1` (Ollama). Falls back to deterministic local storyboarder when unreachable |
+| `VIDEO_LLM_MODEL` | no | Model ID for `/video-generator` AI Director. Default `llama3.2` |
+| `VIDEO_LLM_API_KEY` | no | Optional API key if your OpenAI-compatible endpoint requires one |
+| `KOKORO_URL` | no | Optional HTTP URL for local Kokoro TTS (e.g. `http://127.0.0.1:8090` via `/services/video-bridge`). Falls back to local WAV cadence generator |
+| `KOKORO_CLI` | no | Optional CLI binary path for Kokoro TTS |
+| `KOKORO_VOICE` | no | Default `af_heart` |
+| `WHISPER_URL` | no | Optional HTTP URL for local Whisper word-timestamp extraction (`http://127.0.0.1:8090`). Falls back to speaking-rate estimator |
+| `WHISPER_CLI` | no | Optional CLI binary path for `whisper.cpp` / `faster-whisper` |
+| `MUSETALK_URL` | no | Optional HTTP URL for local MuseTalk portrait lip-sync (`http://127.0.0.1:8090`). Falls back to portrait talking-glow animation or `ffmpeg` chromakey |
 | `RUN_ON_WORKER_START` | no | `true` runs one pipeline after boot. Default off |
 | `ALERT_SCORE_THRESHOLD` | no | Default `80` |
 | `TITLE_SCORE_THRESHOLD` | no | Default `75` |
