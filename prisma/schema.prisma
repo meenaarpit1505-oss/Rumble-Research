@@ -445,3 +445,51 @@ model AlertItem {
   @@index([read, createdAt])
   @@index([type, createdAt])
 }
+
+model VideoProject {
+  id          String       @id @default(cuid())
+  title       String
+  script      String       @default("")
+  chatHistory String       @default("[]")
+  timeline    String       @default("{}")
+  status      String       @default("draft")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  assets      VideoAsset[]
+  jobs        VideoJob[]
+
+  @@index([createdAt])
+  @@index([status, updatedAt])
+}
+
+model VideoAsset {
+  id        String       @id @default(cuid())
+  projectId String
+  project   VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type      String
+  path      String
+  label     String       @default("")
+  order     Int          @default(0)
+  mimeType  String?
+  sizeBytes Int?
+  createdAt DateTime     @default(now())
+
+  @@index([projectId, type, order])
+}
+
+model VideoJob {
+  id         String       @id @default(cuid())
+  projectId  String
+  project    VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  step       String
+  status     String       @default("pending")
+  progress   Int          @default(0)
+  error      String?
+  outputPath String?
+  meta       String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([projectId, step, createdAt])
+  @@index([status, createdAt])
+}
