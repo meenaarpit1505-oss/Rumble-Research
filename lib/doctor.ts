@@ -19,6 +19,18 @@ async function commandOk(command: string, args: string[]): Promise<boolean> {
   }
 }
 
+async function urlReachable(url: string): Promise<boolean> {
+  if (!url) return false;
+  try {
+    const clean = url.replace(/\/$/, "");
+    const target = clean.endsWith("/v1") ? `${clean}/models` : `${clean}/health`;
+    const res = await fetch(target, { method: "GET", signal: AbortSignal.timeout(1500) });
+    return res.ok || res.status === 401;
+  } catch {
+    return false;
+  }
+}
+
 export async function runDoctor(): Promise<DoctorCheck[]> {
   const config = getConfig();
   const ffmpeg = await commandOk("ffmpeg", ["-version"]);
@@ -30,6 +42,15 @@ export async function runDoctor(): Promise<DoctorCheck[]> {
   } catch {
     browser = false;
   }
+  const [llmOk, kokoroHttpOk, whisperHttpOk, musetalkHttpOk] = await Promise.all([
+    urlReachable(config.videoLlmBaseUrl),
+    urlReachable(config.kokoroUrl),
+    urlReachable(config.whisperUrl),
+    urlReachable(config.musetalkUrl),
+  ]);
+  const kokoroOk = kokoroHttpOk || Boolean(config.kokoroCli && existsSync(config.kokoroCli));
+  const whisperOk = whisperHttpOk || Boolean(config.whisperCli && existsSync(config.whisperCli));
+  const remotionEntry = existsSync("remotion/index.ts");
   let database = false;
   let databaseDetail = "Could not open the SQLite file.";
   try {
@@ -151,6 +172,54 @@ export async function runDoctor(): Promise<DoctorCheck[]> {
       ok: myChannelConfigured,
       detail: myChannelDetail,
       fix: "Open /my-channel and save your public Rumble channel URL (/c/... or /user/...) to auto-import videos.",
+    },
+    {
+      id: "remotion",
+      label: "Remotion / Chromium renderer",
+      ok: remotionEntry && (browser || ffmpeg),
+      detail:
+        remotionEntry && browser
+          ? "Remotion composition & headless Chromium are ready for local 1920x1080@30fps MP4 rendering."
+          : remotionEntry && ffmpeg
+            ? "Remotion composition ready (ffmpeg 1080p fallback active until Chromium is installed)."
+            : "Missing Remotion entry or Chromium.",
+      fix: "Run npx playwright install chromium on the worker.",
+    },
+    {
+      id: "video-llm",
+      label: "Video AI Director (Ollama / LLM)",
+      ok: llmOk,
+      detail: llmOk
+        ? `Connected to ${config.videoLlmBaseUrl} (model: ${config.videoLlmModel}).`
+        : `Missing / offline (${config.videoLlmBaseUrl}) — mock active: deterministic local storyboarder is used.`,
+      fix: "Optional: install Ollama (https://ollama.com), run `ollama pull llama3.2`, and set VIDEO_LLM_BASE_URL=http://localhost:11434/v1.",
+    },
+    {
+      id: "kokoro",
+      label: "Kokoro TTS (Local Voiceover)",
+      ok: kokoroOk,
+      detail: kokoroOk
+        ? `Kokoro local voiceover ready (${config.kokoroUrl || config.kokoroCli}).`
+        : "Missing — mock active: local WAV speech-cadence generator is used.",
+      fix: "Optional: start `/services/video-bridge` (`uvicorn main:app --port 8090`) and set KOKORO_URL=http://127.0.0.1:8090.",
+    },
+    {
+      id: "whisper",
+      label: "Whisper (Word Timestamps)",
+      ok: whisperOk,
+      detail: whisperOk
+        ? `Whisper word-timestamp alignment ready (${config.whisperUrl || config.whisperCli}).`
+        : "Missing — mock active: word-length & speaking-rate frame estimator is used.",
+      fix: "Optional: start `/services/video-bridge` or install faster-whisper / whisper.cpp and set WHISPER_URL or WHISPER_CLI.",
+    },
+    {
+      id: "musetalk",
+      label: "MuseTalk (Avatar Lip-Sync)",
+      ok: musetalkHttpOk,
+      detail: musetalkHttpOk
+        ? `MuseTalk portrait lip-sync service ready (${config.musetalkUrl}).`
+        : "Missing — mock active: static portrait with audio-reactive talking glow & ffmpeg chromakey is used.",
+      fix: "Optional: start `/services/video-bridge` with MuseTalk weights and set MUSETALK_URL=http://127.0.0.1:8090.",
     },
   ];
 }

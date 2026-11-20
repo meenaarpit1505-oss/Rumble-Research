@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Bell,
+  Clapperboard,
   Compass,
   LayoutDashboard,
   LineChart,
@@ -31,6 +32,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Research Desk", icon: LayoutDashboard },
   { href: "/keywords", label: "Keywords", icon: Compass },
   { href: "/generate", label: "SEO Generator", icon: Sparkles },
+  { href: "/video-generator", label: "Video Generator", icon: Clapperboard },
   { href: "/competitors", label: "Competitors", icon: Users },
   { href: "/my-channel", label: "My Channel", icon: LineChart },
   { href: "/start", label: "Create & Upload", icon: Rocket },
