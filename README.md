@@ -10,7 +10,18 @@ Find a niche, explore keywords, generate Rumble SEO packages, track competitors,
 - **`/video-generator` (Local-First AI Video Generator)**: Chat-driven split-screen workspace where you paste a script, upload background screenshots/diagrams, and upload a talking avatar (portrait image or `.webm`/`.mp4` green-screen video). Automatically builds a storyboard, synthesizes voiceover & word-level timestamps, previews live at 30fps via `@remotion/player`, and exports a 1920×1080 H.264 MP4 on the worker via `@remotion/renderer`. Includes a one-click **Load Demo Project** mode that previews and exports a real 1080p MP4 immediately with zero Python models, zero LLMs, and no internet.
 - **`/competitors` (Competitor Channel Tracking)**: Track any number of Rumble channels (`/c/...` or `/user/...`, no 3-channel cap). Worker cron (`COMPETITOR_CRON`, every 6h by default) snapshots followers, videos, views, and upload times. Shows growth charts, upload cadence, best upload days/hours, top 7d/30d videos, outliers, and in-app + Discord/Telegram alerts for new uploads and view spikes.
 - **`/my-channel` (My Channel Stats Dashboard)**: Enter your Rumble channel URL once to auto-import all public videos and track followers/views over time. Includes KPI cards (7d/30d growth), growth charts, sortable per-video table, best-performing topics and upload windows, plain-English recommendations, manual/session Studio metrics (Revenue, CTR, Watch Time), and integration with `PortfolioChannel` / `TrackedVideo`.
+- **`/upload-timing` (Best Upload Time)**: see the section below.
 - **`/start` (Create & Upload Wizard)** & **`/setup` (Doctor Checklist)**.
+
+### Best Upload Time (`/upload-timing`)
+
+Rumble does not publish audience-activity data, so this page estimates good upload slots from public video performance the tool already stores: tracked competitor videos, keyword-scan results, and your own channel's videos. Each video is bucketed by the UTC day and hour it was published and compared with its own channel's typical video. When the worker has captured a view snapshot in the first 48 hours, the score is views per hour; otherwise it is total views adjusted for age. A slot needs at least 3 videos (adjustable) to be recommended, and confidence is low/medium/high by sample size and channel diversity. Your own uploads count double once you have 10 or more.
+
+- Shows a 7×24 heatmap (IST by default, with a US Eastern toggle) and the top 3–5 slots, e.g. "Tue 8:30 PM IST (10:00 AM ET)".
+- Filters: niche/keyword, competitor set, or "my channel only". A compact "Best time to upload" card also appears on `/my-channel` and next to the `/generate` output.
+- Data: competitor, keyword, and my-channel scans on the worker now append rows to `VideoViewSnapshot` (migration `20261124000000_upload_timing`). Videos with only a "3 days ago" label and no exact time are skipped, because their hour is unknown. Demo seed rows are never used.
+- `TIMING_DISPLAY_ZONES` (default `Asia/Kolkata,America/New_York`) sets the display zones. `GET /api/timing?scope=all|competitors|keywords|mine&niche=&channels=&minSample=3&days=180` returns the JSON.
+- `/setup` shows how much timing data is stored.
 
 ## Quick start in 15 minutes
 

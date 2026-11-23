@@ -25,6 +25,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { SiteNav } from "@/components/site-nav";
+import { BestTimeWidget } from "@/components/best-time-widget";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -335,6 +336,8 @@ export function MyChannelDashboard() {
           </div>
         ) : null}
       </header>
+
+      <BestTimeWidget scope="all" />
 
       <section className="rounded-2xl border border-line bg-panel/90 p-4">
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-lime">
