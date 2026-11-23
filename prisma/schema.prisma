@@ -429,6 +429,24 @@ model MyChannelVideo {
   @@index([profileId, uploadedAt])
 }
 
+// Best Upload Time: append-only view snapshots recorded by the worker scrapes.
+model VideoViewSnapshot {
+  id                 String    @id @default(cuid())
+  videoUrl           String
+  source             String
+  channelName        String?
+  channelUrl         String?
+  niche              String?
+  publishedAt        DateTime?
+  publishTimePrecise Boolean   @default(false)
+  views              Int       @default(0)
+  capturedAt         DateTime  @default(now())
+
+  @@index([videoUrl, capturedAt])
+  @@index([capturedAt])
+  @@index([source, capturedAt])
+}
+
 model AlertItem {
   id               String   @id @default(cuid())
   type             String

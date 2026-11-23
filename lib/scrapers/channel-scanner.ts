@@ -26,6 +26,7 @@ import {
 } from "@/lib/scrapers/rumble";
 import { applySubscribers, parseRumbleSearchHtml, type ScrapedVideo } from "@/lib/scrapers/rumble-parse";
 import { fallbackSupply, storageStatePath } from "@/lib/scrapers/session-fetch";
+import { recordViewSnapshots } from "@/lib/timing/snapshots";
 
 export async function scanSingleKeywordOnWorker(
   rawKeyword: string,
@@ -150,6 +151,9 @@ export async function scanSingleKeywordOnWorker(
       supplyMode: analysis.supplyMode,
     },
   });
+  if (supplyMode === "live" || supplyMode === "session-fetch") {
+    await recordViewSnapshots(videos, { source: "keyword", niche: analysis.keyword });
+  }
 
   return {
     snapshotId: snapshot.id,
@@ -305,6 +309,13 @@ export async function scanCompetitorChannelOnWorker(competitorId: string): Promi
           },
         });
       }
+
+      await recordViewSnapshots(analyzed.videos, {
+        source: "competitor",
+        niche: category,
+        channelName: parsed.name || competitor.name,
+        channelUrl: competitor.channelUrl,
+      });
 
       for (const alert of detectedAlerts) {
         await createAndDispatchAlert(alert);
@@ -561,6 +572,12 @@ export async function syncMyChannelOnWorker(
           },
         });
       }
+
+      await recordViewSnapshots(analyzed.videos, {
+        source: "mine",
+        channelName: profile.name,
+        channelUrl: profile.channelUrl,
+      });
 
       if (portfolioChannel) {
         for (const video of analyzed.videos.slice(0, 5)) {
