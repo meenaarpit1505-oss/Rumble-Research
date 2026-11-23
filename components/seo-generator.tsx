@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
 import { SiteNav } from "@/components/site-nav";
+import { BestTimeWidget } from "@/components/best-time-widget";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -393,6 +394,7 @@ function SeoGeneratorInner() {
         </div>
 
         <aside className="space-y-3">
+          {current ? <BestTimeWidget niche={current.resolvedKeyword} fallbackToAll /> : null}
           <div className="rounded-2xl border border-line bg-panel/90 p-4">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
