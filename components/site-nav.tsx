@@ -13,6 +13,7 @@ import {
   Sparkles,
   Users,
   Wrench,
+  Clapperboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { href: "/competitors", label: "Competitors", icon: Users },
   { href: "/my-channel", label: "My Channel", icon: LineChart },
   { href: "/start", label: "Create & Upload", icon: Rocket },
+  { href: "/video-generator", label: "Video Generator", icon: Clapperboard },
   { href: "/setup", label: "Setup", icon: Wrench },
 ];
 

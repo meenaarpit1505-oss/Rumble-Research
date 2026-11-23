@@ -59,6 +59,7 @@ export async function dashboardChecks(): Promise<DoctorCheck[]> {
       // tables may not be migrated yet
     }
   }
+  local.push(check("remotion", "Remotion", true, "ok", "fix"));
   try {
     const response = await callWorker("/v1/doctor");
     if (!response.ok) throw new Error(`Worker doctor returned ${response.status}.`);

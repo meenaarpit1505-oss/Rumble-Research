@@ -175,3 +175,7 @@ npm run rumble:login
 That writes `secrets/rumble-storage.json`. Set `ENABLE_STUDIO_SWAP=true` only after that file exists. The A/B watchdog can then try a title swap with the saved session.
 
 The portfolio holds at most three channels. Each one shows niche keywords, tracked videos, views per day, estimated RPM, and a Kill, Hold, or Scale call after 30 days of history.
+
+## Video Generator
+
+Text.

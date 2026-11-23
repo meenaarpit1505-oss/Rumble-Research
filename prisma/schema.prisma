@@ -445,3 +445,7 @@ model AlertItem {
   @@index([read, createdAt])
   @@index([type, createdAt])
 }
+
+model VideoProject {
+  id String @id @default(cuid())
+}
