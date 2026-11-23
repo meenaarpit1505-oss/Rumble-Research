@@ -16,6 +16,7 @@ import {
   Clapperboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CalendarClock } from "lucide-react";
 
 type AlertPreview = {
   id: string;
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { href: "/generate", label: "SEO Generator", icon: Sparkles },
   { href: "/competitors", label: "Competitors", icon: Users },
   { href: "/my-channel", label: "My Channel", icon: LineChart },
+  { href: "/upload-timing", label: "Upload Time", icon: CalendarClock },
   { href: "/start", label: "Create & Upload", icon: Rocket },
   { href: "/video-generator", label: "Video Generator", icon: Clapperboard },
   { href: "/setup", label: "Setup", icon: Wrench },
