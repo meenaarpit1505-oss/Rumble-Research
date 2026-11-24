@@ -68,6 +68,33 @@ export function normalizeRumbleChannelUrl(input: string): { channelUrl: string; 
   }
 }
 
+
+export function rumbleChannelListingUrls(input: string): { all: string; videos: string; livestreams: string } | null {
+  const normalized = normalizeRumbleChannelUrl(input);
+  if (!normalized) return null;
+  return {
+    all: normalized.channelUrl,
+    videos: `${normalized.channelUrl}/videos`,
+    livestreams: `${normalized.channelUrl}/livestreams`,
+  };
+}
+
+export function pagedRumbleChannelUrl(listingUrl: string, page: number): string {
+  const safe = safeHttpUrl(listingUrl);
+  if (!safe) return listingUrl;
+  try {
+    const parsed = new URL(safe);
+    if (page <= 1) {
+      parsed.searchParams.delete("page");
+    } else {
+      parsed.searchParams.set("page", String(page));
+    }
+    return parsed.toString();
+  } catch {
+    return listingUrl;
+  }
+}
+
 export function isRumbleVideoUrl(input: string): boolean {
   const trimmed = input.trim();
   const candidate = trimmed.startsWith("rumble.com/") ? `https://${trimmed}` : trimmed;
@@ -106,7 +133,7 @@ export function parseRumbleChannelPage(
   options?: { channelUrl?: string; now?: Date; limit?: number },
 ): ParsedChannelPage {
   const now = options?.now ?? new Date();
-  const limit = options?.limit ?? 30;
+  const limit = options?.limit ?? 50;
   const normalized = options?.channelUrl ? normalizeRumbleChannelUrl(options.channelUrl) : null;
   const channelUrl = normalized?.channelUrl ?? "https://rumble.com/c/Unknown";
   const handle = normalized?.handle ?? "/c/Unknown";
