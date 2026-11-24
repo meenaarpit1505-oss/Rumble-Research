@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { parseChannelAudience, parseRumbleSearchHtml } from "./rumble-parse";
+import { formatDurationSeconds, parseChannelAudience, parseRumbleSearchHtml } from "./rumble-parse";
 
 test("search parser reads the 2026 Rumble card markup", () => {
   const html = readFileSync(new URL("../../fixtures/rumble-search.html", import.meta.url), "utf8");
@@ -48,4 +48,20 @@ test("channel parser prefers the follower count over the zero subscribers field"
   const parsed = parseChannelAudience(html);
   assert.equal(parsed.name, "Simply Bitcoin");
   assert.equal(parsed.subscribers, 53469);
+});
+
+test("formatDurationSeconds renders Rumble-style clocks", () => {
+  assert.equal(formatDurationSeconds(4769), "1:19:29");
+  assert.equal(formatDurationSeconds("3568"), "59:28");
+  assert.equal(formatDurationSeconds("1:19:29"), "1:19:29");
+  assert.equal(formatDurationSeconds(""), null);
+});
+
+test("search parser prefers rum-card-video cards over a featured videostream hero", () => {
+  const html = readFileSync(new URL("../../fixtures/rumble-channel-cards.html", import.meta.url), "utf8");
+  const now = new Date("2026-11-24T12:00:00Z");
+  const videos = parseRumbleSearchHtml(html, { now, limit: 50 });
+  assert.equal(videos.length, 5);
+  assert.equal(videos[0].title.includes("Washington Post"), true);
+  assert.equal(videos[4].title.includes("What's Happening"), true);
 });

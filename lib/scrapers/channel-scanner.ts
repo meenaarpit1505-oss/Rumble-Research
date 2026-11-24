@@ -9,12 +9,16 @@ import { getConfig } from "@/lib/env";
 import { buildKeywordAnalysis, type KeywordAnalysis } from "@/lib/keywords/explorer";
 import { classifyKeyword } from "@/lib/scoring/classifier";
 import { ScraperBlockError } from "@/lib/scrapers/block";
+import type { Page } from "playwright";
 import {
   normalizeRumbleChannelUrl,
+  pagedRumbleChannelUrl,
   parseRumbleChannelPage,
   parseRumbleSearchMeta,
   parseRumbleStudioMetrics,
   parseRumbleVideoPage,
+  rumbleChannelListingUrls,
+  type ParsedChannelPage,
   type ParsedVideoPage,
 } from "@/lib/scrapers/channel-parse";
 import { normalizeKeyword } from "@/lib/scrapers/keywords";
@@ -200,6 +204,94 @@ export async function scanVideoUrlOnWorker(url: string): Promise<{
   }
 }
 
+
+const CHANNEL_SCAN_LIMIT = 50;
+const CHANNEL_LIST_SELECTOR = "rum-card-video, li.video-listing-entry, article.video-item, .videostream";
+
+async function collectChannelListing(
+  page: Page,
+  state: { requests: number },
+  channelUrl: string,
+  limit = CHANNEL_SCAN_LIMIT,
+): Promise<{ parsed: ParsedChannelPage; blocked: string | null }> {
+  const listings = rumbleChannelListingUrls(channelUrl);
+  const canonicalUrl = listings?.all ?? channelUrl;
+  const urls: string[] = [canonicalUrl];
+  if (limit > 24 && listings) {
+    urls.push(pagedRumbleChannelUrl(canonicalUrl, 2));
+  }
+
+  let blocked: string | null = null;
+  let firstPage: ParsedChannelPage | undefined;
+  const seen = new Set<string>();
+  const videos: ScrapedVideo[] = [];
+
+  const consume = async (url: string): Promise<ParsedChannelPage> => {
+    const { html } = await readScraperHtml(page, url, state, {
+      waitSelector: CHANNEL_LIST_SELECTOR,
+      waitTimeoutMs: 8_000,
+    });
+    return parseRumbleChannelPage(html, { channelUrl: canonicalUrl, limit });
+  };
+
+  const takeVideos = (pageParsed: ParsedChannelPage) => {
+    for (const video of pageParsed.videos) {
+      if (seen.has(video.url) || videos.length >= limit) continue;
+      seen.add(video.url);
+      videos.push({ ...video, position: videos.length + 1 });
+    }
+  };
+
+  for (const url of urls) {
+    try {
+      const pageParsed = await consume(url);
+      firstPage ??= pageParsed;
+      takeVideos(pageParsed);
+      if (videos.length >= limit) break;
+    } catch (error) {
+      if (error instanceof ScraperBlockError) {
+        blocked = error.message;
+        break;
+      }
+      throw error;
+    }
+  }
+
+  if (videos.length < Math.min(8, limit) && listings) {
+    for (const url of [listings.videos, listings.livestreams]) {
+      if (videos.length >= limit) break;
+      try {
+        const pageParsed = await consume(url);
+        firstPage ??= pageParsed;
+        takeVideos(pageParsed);
+      } catch (error) {
+        if (error instanceof ScraperBlockError) {
+          blocked = blocked ?? error.message;
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
+
+  if (!firstPage) {
+    throw blocked ? new ScraperBlockError(blocked) : new Error("Channel scan failed.");
+  }
+
+  if (videos.length > 0) blocked = null;
+
+  const sumViews = videos.reduce((sum, item) => sum + item.views, 0);
+  return {
+    parsed: {
+      ...firstPage,
+      videos,
+      videoCount: videos.length,
+      totalViews: Math.max(sumViews, firstPage.totalViews),
+    },
+    blocked,
+  };
+}
+
 export async function scanCompetitorChannelOnWorker(competitorId: string): Promise<{
   competitorId: string;
   videoCount: number;
@@ -219,11 +311,14 @@ export async function scanCompetitorChannelOnWorker(competitorId: string): Promi
   try {
     const { context, page } = await openScraperPage(browser, 0);
     try {
-      const { html } = await readScraperHtml(page, competitor.channelUrl, state);
-      const parsed = parseRumbleChannelPage(html, {
-        channelUrl: competitor.channelUrl,
-        limit: 30,
-      });
+      const { parsed, blocked: scrapeBlocked } = await collectChannelListing(
+        page,
+        state,
+        competitor.channelUrl,
+      );
+      if (scrapeBlocked && parsed.videos.length === 0) {
+        throw new ScraperBlockError(scrapeBlocked);
+      }
 
       const cadence = computeUploadCadence(parsed.videos);
       const analyzed = analyzeChannelVideos(parsed.videos);
@@ -424,11 +519,14 @@ export async function syncMyChannelOnWorker(
   try {
     const { context, page } = await openScraperPage(browser, 0);
     try {
-      const { html } = await readScraperHtml(page, normalized.channelUrl, state);
-      const parsed = parseRumbleChannelPage(html, {
-        channelUrl: normalized.channelUrl,
-        limit: 40,
-      });
+      const { parsed, blocked: scrapeBlocked } = await collectChannelListing(
+        page,
+        state,
+        normalized.channelUrl,
+      );
+      if (scrapeBlocked && parsed.videos.length === 0) {
+        throw new ScraperBlockError(scrapeBlocked);
+      }
       const analyzed = analyzeChannelVideos(parsed.videos);
 
       if (options?.tryStudioSession) {

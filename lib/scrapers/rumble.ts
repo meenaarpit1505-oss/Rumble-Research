@@ -95,13 +95,26 @@ async function openPage(
   return { context, page };
 }
 
-async function readPage(page: Page, url: string): Promise<{ html: string; status: number }> {
+export type ReadPageOptions = {
+  waitSelector?: string;
+  waitTimeoutMs?: number;
+};
+
+async function readPage(page: Page, url: string, options?: ReadPageOptions): Promise<{ html: string; status: number }> {
   const config = getConfig();
   let last = "navigation failed";
   for (let attempt = 1; attempt <= config.rumbleMaxRetries; attempt += 1) {
     try {
       const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
       await page.waitForTimeout(800);
+      if (options?.waitSelector) {
+        try {
+          await page.waitForSelector(options.waitSelector, { timeout: options.waitTimeoutMs ?? 8_000 });
+          await page.waitForTimeout(300);
+        } catch {
+          // Continue and let block detection or the parser handle an empty page.
+        }
+      }
       const status = response?.status() ?? 0;
       const html = await page.content();
       const block = detectBlock(html, status);
@@ -289,9 +302,14 @@ export async function openScraperPage(browser: Browser, index = 0) {
   return openPage(browser, USER_AGENTS[index % USER_AGENTS.length]);
 }
 
-export async function readScraperHtml(page: Page, url: string, state: { requests: number }) {
+export async function readScraperHtml(
+  page: Page,
+  url: string,
+  state: { requests: number },
+  options?: ReadPageOptions,
+) {
   await politeWait(state);
-  return readPage(page, url);
+  return readPage(page, url, options);
 }
 
 export async function lookupAudience(
