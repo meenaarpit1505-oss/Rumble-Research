@@ -13,6 +13,12 @@ Find a niche, explore keywords, generate Rumble SEO packages, track competitors,
 - **`/upload-timing` (Best Upload Time)**: see the section below.
 - **`/start` (Create & Upload Wizard)** & **`/setup` (Doctor Checklist)**.
 
+### Copyright & Ban-Risk Scanner (`/risk-scanner`)
+
+- Pre-upload (file upload or local path) and post-upload (Rumble URL) audits with a timestamped CRITICAL / WARNING / INFO report, a 0-100 Channel Safety Score, and a fix for every flag. Click a timestamp to jump the preview there.
+- Checks: audio fingerprint (ACRCloud / AudD), pHash licensing conflicts vs your other channels, OCR for network logos and stock watermarks, faster-whisper transcript, LLM ToS classifier (any OpenAI-compatible key), PII regex, NudeNet NSFW, profanity density, spam / links, ad-restricted keywords. Missing keys or Python packages show as "skipped".
+- Runs on the worker (Postgres-backed queue); heavy ML is a Python sidecar in `scanner-py/`. Setup, scoring and costs: [docs/risk-scanner.md](docs/risk-scanner.md). CLI: `npm run risk:scan -- video.mp4`.
+
 ### Best Upload Time (`/upload-timing`)
 
 Rumble does not publish audience-activity data, so this page estimates good upload slots from public video performance the tool already stores: tracked competitor videos, keyword-scan results, and your own channel's videos. Each video is bucketed by the UTC day and hour it was published and compared with its own channel's typical video. When the worker has captured a view snapshot in the first 48 hours, the score is views per hour; otherwise it is total views adjusted for age. A slot needs at least 3 videos (adjustable) to be recommended, and confidence is low/medium/high by sample size and channel diversity. Your own uploads count double once you have 10 or more.
