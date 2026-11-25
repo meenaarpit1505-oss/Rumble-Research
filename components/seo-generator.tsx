@@ -316,6 +316,13 @@ function SeoGeneratorInner() {
                       {descriptionText.length} chars
                     </span>
                     <CopyButton value={descriptionText} label="Copy description" />
+                    <a
+                      href={`/risk-scanner?title=${encodeURIComponent(current.titles[0]?.title ?? "")}&description=${encodeURIComponent(descriptionText.slice(0, 1500))}&tags=${encodeURIComponent(allTagsText.slice(0, 1000))}`}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-bg/70 px-3 text-xs text-ink transition hover:border-lime"
+                      title="Open the Risk Check with this title, description and tags filled in"
+                    >
+                      Check risk
+                    </a>
                   </div>
                 </div>
                 <textarea

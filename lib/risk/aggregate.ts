@@ -95,7 +95,7 @@ export function mergeFlags(drafts: RiskFlagDraft[], gapSec: number = SCORE_WEIGH
   const all = [...merged, ...untimed.values()].map<RiskFlagFinal>((d) => ({
     ...d,
     confidence: Math.round(d.confidence * 100) / 100,
-    remediation: d.remediation || remediationFor(d.category, d.severity),
+    remediation: d.remediation || remediationFor(d.category),
   }));
   return all.sort((a, b) => {
     const sa = a.startSec ?? -1;

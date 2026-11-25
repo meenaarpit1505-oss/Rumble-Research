@@ -1,5 +1,5 @@
 // Default "how to fix" tips per category. Checks may pass a more specific tip.
-import type { RiskCategory, Severity } from "@/lib/risk/types";
+import type { RiskCategory } from "@/lib/risk/types";
 
 const TIPS: Record<RiskCategory, string> = {
   copyright_music:
@@ -34,6 +34,6 @@ const TIPS: Record<RiskCategory, string> = {
     "Soften sensitive words in the title and first lines of the description; advertisers filter on them. Keep the topic, change the wording.",
 };
 
-export function remediationFor(category: RiskCategory, _severity?: Severity): string {
+export function remediationFor(category: RiskCategory): string {
   return TIPS[category];
 }
