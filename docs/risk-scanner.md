@@ -124,7 +124,7 @@ Migration `prisma/migrations/20261125120000_risk_scanner`. JSON blobs are `TEXT`
   profanity hits can't outweigh one DMCA match (a category's total converges to 2.5× its first flag).
 - Any CRITICAL with confidence ≥ **0.75** caps the score at **49**.
 - `score = clamp(round(100 − Σ penalties), 0, 100)`.
-- Verdict: ≥85 *safe*, 60-84 *review*, 40-59 *high risk*, <40 or a capped CRITICAL *do not upload*.
+- Verdict: ≥85 *safe*, 60-84 *review*, 40-59 *high risk*, <40 *do not upload*; any CRITICAL with a score under 50 is also *do not upload*.
 - **Coverage** = share of content checks that ran. The UI warns when it's below 80 %: the score only reflects
   the checks that ran.
 
