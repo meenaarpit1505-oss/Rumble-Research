@@ -12,7 +12,7 @@ import { sampleChunks, selectFingerprintProvider, type AudioFingerprintProvider 
 import { classifyNsfw, type NsfwImage } from "@/lib/risk/providers/nsfw";
 import { runPython } from "@/lib/risk/python";
 import { fingerprintFlags, type ChunkMatch } from "@/lib/risk/rules/fingerprint";
-import { licensingFlags, type AssetFingerprint } from "@/lib/risk/rules/licensing";
+import { LICENSING_RULES, licensingFlags, type AssetFingerprint } from "@/lib/risk/rules/licensing";
 import { piiFlags } from "@/lib/risk/rules/pii";
 import { computeProfanityStats, profanityFlags, wordsFromTranscript } from "@/lib/risk/rules/profanity";
 import { adKeywordFlags, spamFlags } from "@/lib/risk/rules/spam";
@@ -57,6 +57,8 @@ export type PipelineResult = {
   checks: CheckResult[];
   report: AggregateResult;
 };
+
+type PyHash = { path: string; phash: string; detail?: number };
 
 type CheckOutput = { flags: RiskFlagDraft[]; note?: string | null; provider?: string | null };
 
@@ -119,16 +121,13 @@ export async function runRiskPipeline(input: PipelineInput, deps: PipelineDeps =
     return { flags: [], note: `${p.durationSec ? `${Math.round(p.durationSec)}s` : "unknown length"}, ${p.width ?? "?"}x${p.height ?? "?"}, audio ${p.hasAudio ? "yes" : "no"}` };
   });
 
-  // Metadata-only checks still run when the media can't be read.
+  // Without the media there is nothing meaningful to score: a 100 with every
+  // content check skipped would read as "safe". Fail the scan with the reason.
   const metaSpans = metadataSpans(metadata);
   const probed = state.probed;
   const fileSha256 = state.sha;
   if (!ingest || !probed) {
-    for (const id of CHECK_IDS) if (!checks.has(id) && !["spam_links", "ad_keywords", "pii"].includes(id)) skip(id, "Video could not be ingested.");
-    await check("spam_links", async () => ({ flags: spamFlags(metaSpans, { allowedDomains: cfg.allowedLinkDomains }) }));
-    await check("ad_keywords", async () => ({ flags: adKeywordFlags(metaSpans) }));
-    await check("pii", async () => ({ flags: piiFlags(metaSpans) }));
-    return finish();
+    throw new Error(`Could not read the video: ${checks.get("ingest")?.reason ?? "unknown error"}`);
   }
   const p: ProbeResult = probed;
 
@@ -185,13 +184,16 @@ export async function runRiskPipeline(input: PipelineInput, deps: PipelineDeps =
       return null;
     }
     const out = await check("frame_hash", async () => {
-      const res = await runPython<{ hashes: Array<{ path: string; phash: string }> }>("phash", { images: x!.frames.map((f) => f.path) }, { workDir: pyDir });
-      return { flags: [], note: `${res.hashes.length} frame hashes`, provider: "imagehash", hashes: res.hashes } as CheckOutput & { hashes: Array<{ path: string; phash: string }> };
+      const res = await runPython<{ hashes: PyHash[] }>("phash", { images: x!.frames.map((f) => f.path) }, { workDir: pyDir });
+      const flat = res.hashes.filter((h) => h.detail !== undefined && h.detail < LICENSING_RULES.MIN_FRAME_DETAIL).length;
+      return { flags: [], note: `${res.hashes.length} frame hashes${flat ? `, ${flat} low-detail frames ignored for matching` : ""}`, provider: "imagehash", hashes: res.hashes } as CheckOutput & { hashes: PyHash[] };
     });
     await tick("frame_hash");
     if (!out) return null;
-    const byPath = new Map((out as CheckOutput & { hashes: Array<{ path: string; phash: string }> }).hashes.map((h) => [path.resolve(h.path), h.phash]));
-    return x!.frames.map((f) => ({ index: f.index, timeSec: f.timeSec, phash: byPath.get(path.resolve(f.path)) ?? "" })).filter((f) => f.phash);
+    const byPath = new Map((out as CheckOutput & { hashes: PyHash[] }).hashes.map((h) => [path.resolve(h.path), h]));
+    return x!.frames
+      .map((f) => ({ index: f.index, timeSec: f.timeSec, phash: byPath.get(path.resolve(f.path))?.phash ?? "", detail: byPath.get(path.resolve(f.path))?.detail }))
+      .filter((f) => f.phash);
   })();
 
   const ocrP: Promise<OcrFrame[] | null> = (async () => {

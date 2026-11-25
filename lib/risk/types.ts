@@ -116,7 +116,7 @@ export type TranscriptSegment = { id: number; start: number; end: number; text: 
 export type Transcript = { language: string | null; durationSec: number | null; segments: TranscriptSegment[] };
 
 export type OcrFrame = { index: number; timeSec: number; text: string; confidence?: number };
-export type FrameHash = { index: number; timeSec: number; phash: string };
+export type FrameHash = { index: number; timeSec: number; phash: string; /** Edge strength 0..255 from the sidecar; low = flat frame. */ detail?: number };
 
 /** A piece of text with a location, used by the text rules and the LLM. */
 export type TextSpan = {

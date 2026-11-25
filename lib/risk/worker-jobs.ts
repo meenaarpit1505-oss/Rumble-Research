@@ -8,6 +8,7 @@ import { downloadVideo } from "@/lib/risk/download";
 import { extractMedia, probe, sha256File } from "@/lib/risk/extract";
 import { runRiskPipeline } from "@/lib/risk/pipeline";
 import { runPython } from "@/lib/risk/python";
+import { LICENSING_RULES } from "@/lib/risk/rules/licensing";
 import {
   claimNextRiskScan,
   failRiskScan,
@@ -93,8 +94,10 @@ export async function hashPendingAsset(): Promise<string | null> {
     if (!file) throw new Error("No local file or downloadable URL.");
     const p = await probe(cfg.ffprobeBin, file);
     const ex = await extractMedia({ ffmpeg: cfg.ffmpegBin, file, workDir: path.join(dir, "media"), probe: { ...p, hasAudio: false }, intervalSec: cfg.keyframeIntervalSec, chunkSec: cfg.audioChunkSec });
-    const res = await runPython<{ hashes: Array<{ path: string; phash: string }> }>("phash", { images: ex.frames.map((f) => f.path) }, { workDir: dir });
-    await saveAssetHashes(asset.id, { fileSha256: await sha256File(file), frameHashes: res.hashes.map((h) => h.phash), durationSec: p.durationSec });
+    const res = await runPython<{ hashes: Array<{ path: string; phash: string; detail?: number }> }>("phash", { images: ex.frames.map((f) => f.path) }, { workDir: dir });
+    // Keep only informative, distinct frames: flat frames collide with unrelated videos.
+    const frameHashes = [...new Set(res.hashes.filter((h) => h.detail === undefined || h.detail >= LICENSING_RULES.MIN_FRAME_DETAIL).map((h) => h.phash))];
+    await saveAssetHashes(asset.id, { fileSha256: await sha256File(file), frameHashes, durationSec: p.durationSec });
   } catch (e) {
     await saveAssetHashes(asset.id, { error: e instanceof Error ? e.message : String(e) });
   } finally {

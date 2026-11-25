@@ -188,11 +188,20 @@ export async function saveRiskResult(
 }
 
 export async function failRiskScan(id: string, error: string) {
-  await prisma.riskScan.update({ where: { id }, data: { status: "failed", stage: "failed", error: error.slice(0, 2000), finishedAt: new Date() } });
+  await prisma.riskScan.update({
+    where: { id },
+    data: { status: "failed", stage: "failed", error: error.slice(0, 2000), finishedAt: new Date(), safetyScore: null, verdict: null, criticalCount: 0, warningCount: 0, infoCount: 0 },
+  });
 }
 
 export async function requeueRiskScan(id: string) {
-  await prisma.riskScan.update({ where: { id }, data: { status: "queued", stage: "queued", progress: 0, error: null, attempts: 0, finishedAt: null } });
+  await prisma.$transaction([
+    prisma.riskFlag.deleteMany({ where: { scanId: id } }),
+    prisma.riskScan.update({
+      where: { id },
+      data: { status: "queued", stage: "queued", progress: 0, error: null, attempts: 0, finishedAt: null, safetyScore: null, verdict: null, coverage: null, criticalCount: 0, warningCount: 0, infoCount: 0, checks: "[]" },
+    }),
+  ]);
 }
 
 export async function listRiskScans(limit = 20): Promise<RiskScanSummary[]> {

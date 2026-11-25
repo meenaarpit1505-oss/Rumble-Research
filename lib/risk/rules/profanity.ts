@@ -14,6 +14,8 @@ export const PROFANITY_RULES = {
   /** Weighted hits per minute across the video. */
   DENSITY_WARN_PER_MIN: 3,
   DENSITY_INFO_PER_MIN: 1,
+  /** Density flags need at least this many hits, so one word in a short clip isn't "frequent". */
+  DENSITY_MIN_HITS: 3,
 } as const;
 
 export type ProfanityHit = { word: string; start: number; end: number; weight: number; strong: boolean };
@@ -106,7 +108,7 @@ export function profanityFlags(stats: ProfanityStats): RiskFlagDraft[] {
     });
   }
   const later = stats.hits.filter((h) => h.start >= R.OPENING_SEC);
-  if (stats.weightedDensity >= R.DENSITY_WARN_PER_MIN || stats.perMinute >= R.DENSITY_INFO_PER_MIN) {
+  if (stats.hits.length >= R.DENSITY_MIN_HITS && (stats.weightedDensity >= R.DENSITY_WARN_PER_MIN || stats.perMinute >= R.DENSITY_INFO_PER_MIN)) {
     const severe = stats.weightedDensity >= R.DENSITY_WARN_PER_MIN;
     flags.push({
       severity: severe ? "WARNING" : "INFO",

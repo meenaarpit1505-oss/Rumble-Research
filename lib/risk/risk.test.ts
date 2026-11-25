@@ -231,7 +231,9 @@ test("hammingHex and titleSimilarity", () => {
 });
 
 test("licensingFlags: own-asset duplicates are INFO, reference clips CRITICAL", () => {
-  const frames = Array.from({ length: 10 }, (_, i) => ({ index: i, timeSec: i * 2, phash: i < 6 ? "ffff0000ffff0000" : "0123456789abcdef" }));
+  const own = ["ffff0000ffff0000", "ffff0000ffff00f0", "ffff0000ffff0f00", "ffff0000fffff000", "ffff00000fff0000", "ffff0000f0ff0000"];
+  const refHashes = ["0123456789abcdef", "0123456789abcd00", "0123456789ab00ef", "01234567890000ef"];
+  const frames = Array.from({ length: 10 }, (_, i) => ({ index: i, timeSec: i * 2, phash: i < 6 ? own[i] : refHashes[i - 6], detail: 20 }));
   const flags = licensingFlags({
     fileSha256: "aa",
     title: "My great video",
@@ -239,9 +241,9 @@ test("licensingFlags: own-asset duplicates are INFO, reference clips CRITICAL", 
     intervalSec: 2,
     rumbleLicense: "exclusive",
     assets: [
-      { id: "1", kind: "own", platform: "youtube", channelName: "me", externalId: "yt1", url: null, title: "other", fileSha256: null, frameHashes: ["ffff0000ffff0001"] },
+      { id: "1", kind: "own", platform: "youtube", channelName: "me", externalId: "yt1", url: null, title: "other", fileSha256: null, frameHashes: own },
       { id: "2", kind: "own", platform: "x", channelName: "me", externalId: "x1", url: null, title: "My Great Video!", fileSha256: null, frameHashes: [] },
-      { id: "3", kind: "reference", platform: "local", channelName: "", externalId: "clip", url: null, title: "NFL clip", fileSha256: null, frameHashes: ["0123456789abcdee"] },
+      { id: "3", kind: "reference", platform: "local", channelName: "", externalId: "clip", url: null, title: "NFL clip", fileSha256: null, frameHashes: refHashes },
     ],
   });
   const frameDup = flags.find((f) => f.title.includes("60% of frames"))!;
@@ -293,4 +295,20 @@ test("locate pins a match inside a transcript segment to its words", async () =>
   const flags = piiFlags([span]);
   assert.equal(flags[0].startSec, 6);
   assert.deepEqual(locate({ ...span, words: undefined }, idx, 5), { start: 0, end: 12 });
+});
+
+test("pickRumbleMp4 prefers the best rendition at or below 720p", async () => {
+  const { pickRumbleMp4 } = await import("@/lib/risk/download");
+  assert.equal(pickRumbleMp4({ ua: { mp4: { "360": { url: "a360" }, "720": { url: "a720" }, "1080": { url: "a1080" } } } }), "a720");
+  assert.equal(pickRumbleMp4({ ua: { mp4: { "1080": { url: "a1080" } } } }), "a1080");
+  assert.equal(pickRumbleMp4({ u: { mp4: { url: "fallback" } } }), "fallback");
+  assert.equal(pickRumbleMp4({}), null);
+});
+
+test("licensingFlags ignores flat / repeated frames (no false duplicate on similar slides)", () => {
+  const flat = Array.from({ length: 6 }, (_, i) => ({ index: i, timeSec: i * 2, phash: "c8c8c8c837373737", detail: 20 }));
+  const asset = { id: "1", kind: "own" as const, platform: "youtube", channelName: "", externalId: "a", url: null, title: "x", fileSha256: null, frameHashes: ["c8c8c8c837373737"] };
+  assert.equal(licensingFlags({ fileSha256: null, title: "", frames: flat, intervalSec: 2, rumbleLicense: "unknown", assets: [asset] }).length, 0, "one repeated hash is not evidence");
+  const lowDetail = Array.from({ length: 6 }, (_, i) => ({ index: i, timeSec: i * 2, phash: `c8c8c8c83737373${i}`, detail: 3 }));
+  assert.equal(licensingFlags({ fileSha256: null, title: "", frames: lowDetail, intervalSec: 2, rumbleLicense: "unknown", assets: [{ ...asset, frameHashes: lowDetail.map((f) => f.phash) }] }).length, 0, "low-detail frames are ignored");
 });

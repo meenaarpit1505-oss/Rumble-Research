@@ -73,7 +73,7 @@ def transcribe(req: dict) -> dict:
     # The orchestrator always hands us a 16 kHz mono PCM WAV. Decoding it here with the
     # stdlib avoids PyAV version mismatches inside faster-whisper's own decoder.
     source = _load_wav_16k(audio)
-    segments, info = model.transcribe(source, word_timestamps=True, vad_filter=True, beam_size=5)
+    segments, info = model.transcribe(source, word_timestamps=True, vad_filter=True, beam_size=5, condition_on_previous_text=False)
     out = []
     for i, seg in enumerate(segments):
         words = [
@@ -89,10 +89,17 @@ def transcribe(req: dict) -> dict:
 def phash(req: dict) -> dict:
     imagehash = _require("imagehash", "ImageHash")
     pil = _require("PIL.Image", "Pillow")
+    from PIL import ImageFilter, ImageStat
+
     hashes = []
     for path in req.get("images", []):
         with pil.open(path) as im:
-            hashes.append({"path": path, "phash": str(imagehash.phash(im.convert("RGB")))})
+            rgb = im.convert("RGB")
+            # "detail" = mean edge strength of a 64x64 grayscale thumbnail. Flat slides and
+            # black frames score low; their pHashes collide across unrelated videos.
+            small = rgb.convert("L").resize((64, 64))
+            detail = ImageStat.Stat(small.filter(ImageFilter.FIND_EDGES)).mean[0]
+            hashes.append({"path": path, "phash": str(imagehash.phash(rgb)), "detail": round(float(detail), 2)})
     return {"hashes": hashes}
 
 

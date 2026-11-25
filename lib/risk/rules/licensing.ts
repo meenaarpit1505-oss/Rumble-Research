@@ -22,7 +22,19 @@ export const LICENSING_RULES = {
   /** Minimum matching frames (x interval) for a reference-clip hit. */
   REFERENCE_MIN_FRAMES: 3,
   TITLE_SIMILARITY: 0.8,
+  /** Frames below this edge-strength are ignored: flat slides / black frames collide across unrelated videos. */
+  MIN_FRAME_DETAIL: 8,
+  /** A frame match needs at least this many distinct matching scan hashes (a static image repeated isn't evidence). */
+  MIN_DISTINCT_MATCHES: 3,
 } as const;
+
+export function informativeFrames(frames: FrameHash[]): FrameHash[] {
+  return frames.filter((f) => f.phash && (f.detail === undefined || f.detail >= LICENSING_RULES.MIN_FRAME_DETAIL));
+}
+
+function distinct(frames: FrameHash[]): number {
+  return new Set(frames.map((f) => f.phash)).size;
+}
 
 const POP = new Uint8Array(256).map((_, i) => {
   let n = i;
@@ -113,14 +125,16 @@ export function licensingFlags(input: {
 }): RiskFlagDraft[] {
   const R = LICENSING_RULES;
   const flags: RiskFlagDraft[] = [];
+  const frames = informativeFrames(input.frames);
   const licenseNote =
     input.rumbleLicense === "non_exclusive"
       ? " You marked this upload non-exclusive, so this is only a reminder."
       : " Rumble's Exclusive license requires the video not to be on other platforms.";
   for (const a of input.assets) {
     if (a.kind === "reference") {
-      const hits = matchFrames(input.frames, a.frameHashes);
-      for (const r of frameRanges(hits, input.intervalSec).filter((x) => x.frames >= R.REFERENCE_MIN_FRAMES)) {
+      const hits = matchFrames(frames, a.frameHashes);
+      const refRanges = distinct(hits) >= 2 ? frameRanges(hits, input.intervalSec) : [];
+      for (const r of refRanges.filter((x) => x.frames >= R.REFERENCE_MIN_FRAMES)) {
         flags.push({
           severity: "CRITICAL",
           category: "copyright_reference",
@@ -162,9 +176,9 @@ export function licensingFlags(input: {
       });
       continue;
     }
-    const hits = matchFrames(input.frames, a.frameHashes);
-    const ratio = input.frames.length ? hits.length / input.frames.length : 0;
-    if (hits.length >= 2 && ratio >= R.OWN_MATCH_RATIO) {
+    const hits = matchFrames(frames, a.frameHashes);
+    const ratio = frames.length ? hits.length / frames.length : 0;
+    if (distinct(hits) >= R.MIN_DISTINCT_MATCHES && ratio >= R.OWN_MATCH_RATIO) {
       const ranges = frameRanges(hits, input.intervalSec);
       flags.push({
         severity,
@@ -174,7 +188,7 @@ export function licensingFlags(input: {
         startSec: ranges[0].start,
         endSec: ranges[ranges.length - 1].end,
         confidence: Math.min(0.95, 0.5 + ratio / 2),
-        evidence: `${hits.length}/${input.frames.length} frames match ${assetLabel(a)}.${licenseNote}`,
+        evidence: `${hits.length}/${frames.length} frames match ${assetLabel(a)}.${licenseNote}`,
       });
       continue;
     }
