@@ -48,6 +48,21 @@ def probe(req: dict) -> dict:
 
 
 # ---------------------------------------------------------------- transcribe
+def _load_wav_16k(path: str):
+    """Return a float32 numpy array for a 16 kHz mono 16-bit WAV, or the path if it isn't one."""
+    import wave
+
+    try:
+        import numpy as np
+
+        with wave.open(path, "rb") as w:
+            if w.getframerate() != 16000 or w.getnchannels() != 1 or w.getsampwidth() != 2:
+                return path
+            raw = w.readframes(w.getnframes())
+        return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    except Exception:  # noqa: BLE001 - let faster-whisper try its own decoder
+        return path
+
 def transcribe(req: dict) -> dict:
     fw = _require("faster_whisper", "faster-whisper")
     audio = req["audio"]
@@ -55,7 +70,10 @@ def transcribe(req: dict) -> dict:
     device = req.get("device") or "auto"
     compute_type = req.get("computeType") or "int8"
     model = fw.WhisperModel(model_name, device=device, compute_type=compute_type)
-    segments, info = model.transcribe(audio, word_timestamps=True, vad_filter=True, beam_size=5)
+    # The orchestrator always hands us a 16 kHz mono PCM WAV. Decoding it here with the
+    # stdlib avoids PyAV version mismatches inside faster-whisper's own decoder.
+    source = _load_wav_16k(audio)
+    segments, info = model.transcribe(source, word_timestamps=True, vad_filter=True, beam_size=5)
     out = []
     for i, seg in enumerate(segments):
         words = [

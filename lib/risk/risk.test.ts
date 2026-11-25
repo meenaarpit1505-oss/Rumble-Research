@@ -282,3 +282,15 @@ test("parseRange for video seeking", () => {
   assert.deepEqual(parseRange("bytes=-10", 100), { start: 90, end: 99 });
   assert.equal(parseRange("bytes=200-", 100), null);
 });
+
+test("locate pins a match inside a transcript segment to its words", async () => {
+  const { locate } = await import("@/lib/risk/rules/text");
+  const text = "call me now or go to 42 Maple Street tonight";
+  const words = text.split(" ").map((word, i) => ({ word, start: i, end: i + 0.9 }));
+  const span: TextSpan = { id: "seg-0", source: "transcript", start: 0, end: 12, text, words };
+  const idx = text.indexOf("42 Maple Street");
+  assert.deepEqual(locate(span, idx, "42 Maple Street".length), { start: 6, end: 8.9 });
+  const flags = piiFlags([span]);
+  assert.equal(flags[0].startSec, 6);
+  assert.deepEqual(locate({ ...span, words: undefined }, idx, 5), { start: 0, end: 12 });
+});

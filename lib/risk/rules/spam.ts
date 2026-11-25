@@ -1,6 +1,6 @@
 // Spam / solicitation patterns, unauthorized links, and ad-restricted keyword density.
 import type { RiskFlagDraft, Severity, TextSpan } from "@/lib/risk/types";
-import { escapeRegex, snippet, sourceLabel } from "@/lib/risk/rules/text";
+import { escapeRegex, locate, snippet, sourceLabel } from "@/lib/risk/rules/text";
 
 export const URL_SHORTENERS = new Set([
   "bit.ly", "tinyurl.com", "goo.gl", "t.co", "ow.ly", "is.gd", "buff.ly", "cutt.ly", "rb.gy", "shorturl.at", "tiny.cc", "rebrand.ly", "linktr.ee", "s.id", "t.ly",
@@ -52,13 +52,14 @@ export function spamFlags(spans: TextSpan[], opts: SpamOptions): RiskFlagDraft[]
     for (const p of SOLICITATION_PATTERNS) {
       const m = p.re.exec(span.text);
       if (!m) continue;
+      const at = locate(span, m.index, m[0].length);
       flags.push({
         severity: p.severity,
         category: "spam_solicitation",
         checkId: "spam_links",
         title: `${p.label} (${sourceLabel(span)})`,
-        startSec: span.start,
-        endSec: span.end,
+        startSec: at.start,
+        endSec: at.end,
         confidence: span.source === "transcript" ? 0.55 : 0.75,
         evidence: snippet(span.text, m.index, m[0].length),
       });
@@ -68,13 +69,14 @@ export function spamFlags(spans: TextSpan[], opts: SpamOptions): RiskFlagDraft[]
       if (hostAllowed(u.host, opts.allowedDomains)) continue;
       const shortener = URL_SHORTENERS.has(u.host);
       const risky = RISKY_LINK_PATTERNS.some((re) => re.test(u.host));
+      const at = locate(span, u.index, u.url.length);
       flags.push({
         severity: shortener || risky ? "WARNING" : "INFO",
         category: "external_links",
         checkId: "spam_links",
         title: shortener ? "Shortened link hides its destination" : risky ? "High-risk link domain" : `External link: ${u.host}`,
-        startSec: span.start,
-        endSec: span.end,
+        startSec: at.start,
+        endSec: at.end,
         confidence: shortener || risky ? 0.8 : 0.5,
         evidence: `${sourceLabel(span)}: ${u.url}`,
         remediation: shortener
@@ -167,7 +169,13 @@ export function adKeywordHits(text: string): AdKeywordHit[] {
     const count = (lower.match(re) ?? []).length;
     if (count) hits.push({ term: t.term, group: t.group, weight: t.weight, count });
   }
-  return hits;
+  // "mass shooting" already covers "shooting": drop the shorter term's overlapping count.
+  return hits
+    .map((h) => {
+      const covered = hits.filter((o) => o !== h && o.term.length > h.term.length && new RegExp(`\\b${escapeRegex(h.term)}\\b`).test(o.term)).reduce((a, o) => a + o.count, 0);
+      return { ...h, count: h.count - covered };
+    })
+    .filter((h) => h.count > 0);
 }
 
 function weighted(hits: AdKeywordHit[]): number {

@@ -1,6 +1,6 @@
 // Regex pre-pass for doxxing / PII exposure. Runs before (and without) the LLM.
 import type { RiskFlagDraft, Severity, TextSpan } from "@/lib/risk/types";
-import { snippet, sourceLabel } from "@/lib/risk/rules/text";
+import { locate, snippet, sourceLabel } from "@/lib/risk/rules/text";
 
 export type PiiKind =
   | "email"
@@ -90,13 +90,14 @@ export function piiFlags(spans: TextSpan[]): RiskFlagDraft[] {
       // Contact details in the title/description are usually the creator's own business contact.
       const ownContact = (span.source === "description" || span.source === "tags") && (m.kind === "email" || m.kind === "phone");
       const severity: Severity = ownContact ? "INFO" : p.severity;
+      const at = locate(span, m.index, m.value.length);
       flags.push({
         severity,
         category: "doxxing_pii",
         checkId: "pii",
         title: `${p.label} in ${sourceLabel(span)}`,
-        startSec: span.start,
-        endSec: span.end,
+        startSec: at.start,
+        endSec: at.end,
         confidence: m.kind === "street_address" || m.kind === "ip_address" ? 0.6 : m.kind === "phone" ? 0.7 : 0.85,
         evidence: snippet(span.text, m.index, m.value.length).replace(m.value, redact(m.value)),
         remediation: ownContact

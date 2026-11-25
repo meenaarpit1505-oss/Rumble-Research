@@ -30,7 +30,7 @@ export function transcriptSpans(t: Transcript | null): TextSpan[] {
   if (!t) return [];
   return t.segments
     .filter((s) => s.text.trim())
-    .map((s) => ({ id: `seg-${s.id}`, source: "transcript" as const, start: s.start, end: s.end, text: normalizeText(s.text) }));
+    .map((s) => ({ id: `seg-${s.id}`, source: "transcript" as const, start: s.start, end: s.end, text: normalizeText(s.text), words: s.words?.length ? s.words : undefined }));
 }
 
 export function metadataSpans(m: ScanMetadata): TextSpan[] {
@@ -60,4 +60,21 @@ export function snippet(text: string, index: number, length: number, pad = 40): 
 
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Time range of a match inside a span. For transcript spans with word timings,
+ * maps the character offset to the matching words (by word position), so a
+ * flag points at the exact moment rather than the whole segment.
+ */
+export function locate(span: TextSpan, index: number, length: number): { start: number | null; end: number | null } {
+  if (span.start === null) return { start: null, end: null };
+  const words = span.words;
+  if (!words?.length) return { start: span.start, end: span.end };
+  const count = (s: string) => s.split(/\s+/).filter(Boolean).length;
+  const before = count(span.text.slice(0, index));
+  const startsMidWord = index > 0 && /\S/.test(span.text[index - 1] ?? "");
+  const first = Math.min(words.length - 1, Math.max(0, before - (startsMidWord ? 1 : 0)));
+  const last = Math.min(words.length - 1, first + Math.max(1, count(span.text.slice(index, index + length))) - 1);
+  return { start: words[first].start, end: Math.max(words[first].start, words[last].end) };
 }

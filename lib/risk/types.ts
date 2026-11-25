@@ -125,6 +125,8 @@ export type TextSpan = {
   start: number | null;
   end: number | null;
   text: string;
+  /** Word timings for transcript spans, used to pin a match to the exact words. */
+  words?: TimedWord[];
 };
 
 export type ScanMetadata = {
