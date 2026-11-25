@@ -511,3 +511,85 @@ model VideoJob {
   @@index([projectId, step, createdAt])
   @@index([status, createdAt])
 }
+
+// Copyright & Ban-Risk Scanner (/risk-scanner). JSON blobs are stored as text,
+// like the rest of this schema. See docs/risk-scanner.md.
+model RiskScan {
+  id            String     @id @default(cuid())
+  status        String     @default("queued") // queued | running | completed | failed
+  stage         String     @default("queued")
+  progress      Int        @default(0)
+  sourceType    String // upload | url | path
+  sourceUrl     String?
+  filePath      String?
+  fileName      String?
+  title         String     @default("")
+  description   String     @default("")
+  tags          String     @default("[]")
+  rumbleLicense String     @default("unknown") // exclusive | non_exclusive | unknown
+  thumbnailPath String?
+  durationSec   Float?
+  fileSha256    String?
+  safetyScore   Int?
+  verdict       String?
+  coverage      Float?
+  criticalCount Int        @default(0)
+  warningCount  Int        @default(0)
+  infoCount     Int        @default(0)
+  checks        String     @default("[]")
+  transcript    String?
+  error         String?
+  attempts      Int        @default(0)
+  lockedAt      DateTime?
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  flags         RiskFlag[]
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+model RiskFlag {
+  id          String   @id @default(cuid())
+  scanId      String
+  scan        RiskScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  severity    String // CRITICAL | WARNING | INFO
+  category    String
+  checkId     String
+  title       String
+  startSec    Float?
+  endSec      Float?
+  confidence  Float
+  evidence    String   @default("")
+  remediation String   @default("")
+  meta        String?
+  createdAt   DateTime @default(now())
+
+  @@index([scanId, severity])
+  @@index([scanId, startSec])
+}
+
+model ChannelAssetHash {
+  id          String   @id @default(cuid())
+  kind        String   @default("own") // own = my videos on other platforms; reference = known copyrighted clips
+  platform    String // youtube | rumble | x | facebook | local | ...
+  channelName String   @default("")
+  externalId  String
+  url         String?
+  title       String   @default("")
+  titleNorm   String   @default("")
+  filePath    String?
+  fileSha256  String?
+  frameHashes String   @default("[]")
+  durationSec Float?
+  hashStatus  String   @default("none") // none | pending | done | failed
+  hashError   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([platform, externalId])
+  @@index([fileSha256])
+  @@index([hashStatus])
+}
