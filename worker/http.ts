@@ -22,6 +22,9 @@ import {
 import { contentTypeFor, openStoredObject, publishMedia, rendersDir, videoAssetsDir } from "@/lib/storage";
 import { writeFile } from "fs/promises";
 import { addVideoAsset, getVideoProject, upsertVideoJob } from "@/lib/video/store";
+import { fullCapabilities } from "@/lib/risk/capabilities";
+import { streamRiskMedia } from "@/lib/risk/media";
+import { kickRiskQueue } from "@/lib/risk/worker-jobs";
 import {
   runAvatarSyncStep,
   runFullPreparationPipeline,
@@ -332,6 +335,26 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     });
     const project = await getVideoProject(projectId);
     sendJson(response, 202, { queued: true, project });
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/risk/kick") {
+    kickRiskQueue();
+    sendJson(response, 202, { ok: true });
+    return;
+  }
+  if (request.method === "GET" && pathname === "/v1/risk/capabilities") {
+    sendJson(response, 200, await fullCapabilities());
+    return;
+  }
+  const riskMedia = /^\/v1\/risk\/scans\/([A-Za-z0-9_-]+)\/(media|thumbnail)$/.exec(pathname);
+  if (request.method === "GET" && riskMedia) {
+    const res = await streamRiskMedia(riskMedia[1], riskMedia[2] as "media" | "thumbnail", request.headers.range ?? null);
+    response.writeHead(res.status, res.headers);
+    if (res.body) {
+      res.body.pipe(response);
+      return;
+    }
+    response.end(res.message ?? "");
     return;
   }
   sendJson(response, 404, { error: "Not found." });

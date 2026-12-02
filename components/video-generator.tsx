@@ -26,6 +26,7 @@ import {
   Upload,
   UserCheck,
   Wand2,
+  ShieldAlert,
 } from "lucide-react";
 import { SiteNav } from "@/components/site-nav";
 import { Badge } from "@/components/ui/badge";
@@ -1195,6 +1196,15 @@ export function VideoGeneratorWorkspace() {
                         <Sparkles className="h-3.5 w-3.5 text-lime" />
                         Generate Rumble SEO Package
                       </Link>
+                      {renderAsset?.path || renderJob?.outputPath ? (
+                        <Link
+                          href={`/risk-scanner?path=${encodeURIComponent(renderAsset?.path || renderJob?.outputPath || "")}&title=${encodeURIComponent(project.title)}`}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-bg/70 px-3.5 text-xs text-ink transition hover:border-lime"
+                        >
+                          <ShieldAlert className="h-3.5 w-3.5 text-amber" />
+                          Check copyright &amp; ban risk
+                        </Link>
+                      ) : null}
                     </div>
                   </div>
                 </div>

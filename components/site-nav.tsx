@@ -11,6 +11,7 @@ import {
   LineChart,
   Radar,
   Rocket,
+  ShieldAlert,
   Sparkles,
   Users,
   Wrench,
@@ -37,6 +38,7 @@ const NAV_ITEMS = [
   { href: "/competitors", label: "Competitors", icon: Users },
   { href: "/my-channel", label: "My Channel", icon: LineChart },
   { href: "/upload-timing", label: "Upload Time", icon: CalendarClock },
+  { href: "/risk-scanner", label: "Risk Check", icon: ShieldAlert },
   { href: "/start", label: "Create & Upload", icon: Rocket },
   { href: "/setup", label: "Setup", icon: Wrench },
 ];

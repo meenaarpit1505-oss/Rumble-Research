@@ -5,6 +5,7 @@ import { prisma } from "../lib/db";
 import { rendersDir } from "../lib/storage";
 import { getConfig } from "../lib/env";
 import { startScheduler } from "../lib/cron/scheduler";
+import { startRiskQueue } from "../lib/risk/worker-jobs";
 import { createQueuedRun } from "../lib/pipeline/control";
 import { executeRun } from "../lib/pipeline/runner";
 import { startWorkerHttp } from "../worker/http";
@@ -30,6 +31,7 @@ async function main() {
   await mkdir(rendersDir(), { recursive: true });
   startWorkerHttp();
   startScheduler();
+  startRiskQueue();
   if (!getConfig().runOnWorkerStart) return;
   const slot = await createQueuedRun("manual");
   if (slot.busy) {
