@@ -1,6 +1,4 @@
-import { existsSync } from "fs";
-import path from "path";
-import { pathToFileURL } from "url";
+import { scanScriptText } from "@/lib/risk/script-scan";
 import { scoreAssets, type TrackedAsset } from "@/lib/tv-news/license";
 import type { TvNewsShowDTO } from "@/lib/tv-news/store";
 
@@ -8,9 +6,15 @@ export type RiskGateResult = {
   score: number;
   blocked: boolean;
   detail: string;
-  source: "lib/risk" | "local-gate";
+  source: "lib/risk";
 };
 
+/**
+ * Pre-upload gate: combines the asset-licence check (forbidden/unlicensed sources)
+ * with the lib/risk text rules run over the script. The lowest score wins and
+ * either one can block. The full video scan (/risk-scanner) still runs on the
+ * finished file before a real upload.
+ */
 export async function assessShowRisk(show: TvNewsShowDTO): Promise<RiskGateResult> {
   const assets: TrackedAsset[] = show.assets.map((asset) => ({
     provider: asset.provider as TrackedAsset["provider"],
@@ -24,45 +28,10 @@ export async function assessShowRisk(show: TvNewsShowDTO): Promise<RiskGateResul
     keywords: asset.keywords,
     role: asset.role,
   }));
-  const external = await tryExternalScanner(show, assets);
-  if (external) return external;
-  const local = scoreAssets(assets);
-  const detail =
-    local.notes.length > 0
-      ? local.notes.join(" ")
-      : "Local source gate. lib/risk is not installed. Licenses and download hosts were checked.";
-  return {
-    score: local.score,
-    blocked: local.blocked,
-    detail,
-    source: "local-gate",
-  };
-}
-
-async function tryExternalScanner(show: TvNewsShowDTO, assets: TrackedAsset[]): Promise<RiskGateResult | null> {
-  const candidates = [
-    path.join(process.cwd(), "lib", "risk", "index.ts"),
-    path.join(process.cwd(), "lib", "risk", "index.js"),
-    path.join(process.cwd(), "lib", "risk.ts"),
-  ];
-  const found = candidates.find((candidate) => existsSync(candidate));
-  if (!found) return null;
-  try {
-    const mod = (await import(pathToFileURL(found).href)) as {
-      scanTvNews?: (input: unknown) => Promise<{ score?: number; blocked?: boolean; detail?: string }>;
-      scan?: (input: unknown) => Promise<{ score?: number; blocked?: boolean; detail?: string }>;
-    };
-    const scan = mod.scanTvNews || mod.scan;
-    if (!scan) return null;
-    const result = await scan({ showId: show.id, script: show.script, assets });
-    const score = Math.max(0, Math.min(100, Number(result.score ?? 0)));
-    return {
-      score,
-      blocked: Boolean(result.blocked) || score < 60,
-      detail: result.detail || "Scored by lib/risk.",
-      source: "lib/risk",
-    };
-  } catch {
-    return null;
-  }
+  const licence = scoreAssets(assets);
+  const text = scanScriptText({ title: show.title, script: show.script });
+  const score = Math.max(0, Math.min(100, Math.min(licence.score, text.score)));
+  const blocked = licence.blocked || text.blocked || score < 60;
+  const detail = [...licence.notes, text.detail].filter(Boolean).join(" ");
+  return { score, blocked, detail, source: "lib/risk" };
 }
