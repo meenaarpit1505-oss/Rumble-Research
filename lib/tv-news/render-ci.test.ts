@@ -48,6 +48,13 @@ test("CI render of the 30 second sample writes H.264, AAC, a short, a thumbnail,
     const vertical = await probe(outputs.short);
     assert.match(vertical, /h264/);
     assert.match(vertical, /360,640/);
+    assert.equal(outputs.thumbnails.length, 3);
+    assert.ok(outputs.thumbnails.every((file) => existsSync(file)));
+    assert.ok(outputs.shorts.length >= 1);
+    assert.ok(outputs.baked.includes("captions"));
+    assert.ok(outputs.baked.includes("data-card"));
+    assert.ok(outputs.baked.includes("transition"));
+    assert.equal(outputs.graphics, "ffmpeg");
     const second = await renderTvNewsFiles({
       timeline,
       outDir: path.join(root, "out-2"),

@@ -14,6 +14,7 @@ import {
   type TvNewsShot,
   type TvNewsTimeline,
   type VisualAsset,
+  type WordTiming,
 } from "@/lib/tv-news/schema";
 
 const FPS = 30;
@@ -185,14 +186,24 @@ function kenBurnsFor(index: number) {
   return presets[Math.abs(index) % presets.length];
 }
 
-function blankShot(partial: Omit<TvNewsShot, "kenBurns" | "visual" | "quote" | "data"> & Partial<TvNewsShot>): TvNewsShot {
+function blankShot(
+  partial: Omit<TvNewsShot, "kenBurns" | "visual" | "quote" | "data" | "verified" | "supportUrl" | "supportSnippet"> &
+    Partial<TvNewsShot>,
+): TvNewsShot {
   return {
     visual: null,
     quote: null,
     data: null,
     kenBurns: kenBurnsFor(partial.startFrame),
     ...partial,
+    verified: partial.verified ?? true,
+    supportUrl: partial.supportUrl ?? "",
+    supportSnippet: partial.supportSnippet ?? "",
   };
+}
+
+export function sentenceUnverified(text: string): boolean {
+  return /\bUNVERIFIED\b/.test(text);
 }
 
 export function retimeShots(shots: TvNewsShot[]): TvNewsShot[] {
@@ -310,7 +321,9 @@ export function directScript(script: string, options: DirectOptions = {}): TvNew
   };
 
   const makeCard = (text: string, kind: FactKind, sourceText = text): TvNewsShot => {
-    const type = shotTypeFor(kind, cardFlip);
+    const blocked = sentenceUnverified(text) || sentenceUnverified(sourceText);
+    const kindUsed: FactKind = blocked ? "picture" : kind;
+    const type = shotTypeFor(kindUsed, cardFlip);
     cardFlip += 1;
     const source = sourceFor(sourceText);
     const quote = type === "QUOTE_CARD" ? extractQuote(sourceText) : null;
@@ -335,6 +348,9 @@ export function directScript(script: string, options: DirectOptions = {}): TvNew
       keywords: keywordsFromSentence(sourceText),
       quote: quoteResolved === "QUOTE_CARD" && quote ? { ...quote, source: quote.source || source } : null,
       data: quoteResolved === "DATA_CARD" ? data : null,
+      verified: !blocked,
+      supportUrl: blocked ? "" : source,
+      supportSnippet: "",
     });
   };
 
@@ -456,7 +472,7 @@ export function directScript(script: string, options: DirectOptions = {}): TvNew
     captionsEnabled: true,
     clockEpochMs: options.nowMs ?? Date.now(),
     shots,
-    words: [],
+    words: assignNarrationWords(shots, fps),
     loudness: [],
     blinkFrames: [],
     sources: dedupeSources(urls),
@@ -582,7 +598,25 @@ function finishEdit(timeline: TvNewsTimeline, shots: TvNewsShot[]): TvNewsTimeli
     manual: true,
     durationInFrames,
     shots: capped,
+    words: assignNarrationWords(capped, timeline.fps),
   });
+}
+
+export function assignNarrationWords(shots: TvNewsShot[], fps: number): WordTiming[] {
+  void fps;
+  const words: WordTiming[] = [];
+  for (const shot of shots) {
+    const tokens = wordsOf(shot.narration);
+    if (tokens.length === 0) continue;
+    const slice = shot.durationInFrames / tokens.length;
+    tokens.forEach((word, index) => {
+      const startFrame = shot.startFrame + Math.floor(index * slice);
+      let endFrame = shot.startFrame + Math.floor((index + 1) * slice) - 1;
+      endFrame = Math.max(startFrame + 1, endFrame);
+      words.push({ word, startFrame, endFrame });
+    });
+  }
+  return words;
 }
 
 export function spokenText(timeline: TvNewsTimeline): string {

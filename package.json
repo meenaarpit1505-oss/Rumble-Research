@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 38471",
     "lint": "eslint",
-    "test": "node --import tsx --test lib/parse.test.ts lib/scoring/opportunity.test.ts lib/scoring/classifier.test.ts lib/scrapers/keywords.test.ts lib/scrapers/rumble-parse.test.ts lib/scrapers/channel-parse.test.ts lib/scrapers/block.test.ts lib/alerts/discord.test.ts lib/media/script.test.ts lib/media-urls.test.ts lib/optimization/portfolio.test.ts lib/distribution/x-bot.test.ts lib/scrapers/homepage-parse.test.ts lib/ai/variants.test.ts lib/keywords/explorer.test.ts lib/generator/seo.test.ts lib/analytics/channel-stats.test.ts lib/video/video.test.ts lib/tv-news/director.test.ts lib/tv-news/schema.test.ts lib/tv-news/license.test.ts lib/tv-news/script-assist.test.ts lib/tv-news/render-ci.test.ts",
+    "test": "node --import tsx --test lib/parse.test.ts lib/scoring/opportunity.test.ts lib/scoring/classifier.test.ts lib/scrapers/keywords.test.ts lib/scrapers/rumble-parse.test.ts lib/scrapers/channel-parse.test.ts lib/scrapers/block.test.ts lib/alerts/discord.test.ts lib/media/script.test.ts lib/media-urls.test.ts lib/optimization/portfolio.test.ts lib/distribution/x-bot.test.ts lib/scrapers/homepage-parse.test.ts lib/ai/variants.test.ts lib/keywords/explorer.test.ts lib/generator/seo.test.ts lib/analytics/channel-stats.test.ts lib/video/video.test.ts lib/tv-news/director.test.ts lib/tv-news/schema.test.ts lib/tv-news/license.test.ts lib/tv-news/script-assist.test.ts lib/tv-news/render-ci.test.ts lib/tv-news/v2.test.ts",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "worker": "tsx scripts/worker.ts",

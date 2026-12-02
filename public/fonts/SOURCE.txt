@@ -1,0 +1,21 @@
+These three families are used by the Remotion preview and by ffmpeg drawtext so the burned file matches the preview.
+
+Bebas Neue Regular
+  File: BebasNeue-Regular.ttf
+  Copyright: The Bebas Neue Project Authors
+  License: SIL Open Font License 1.1 (OFL-BebasNeue.txt)
+  Source: google/fonts ofl/bebasneue
+
+Oswald Medium
+  File: Oswald-Medium.ttf
+  Copyright: Vernon Adams
+  License: SIL Open Font License 1.1 (OFL-Oswald.txt)
+  Source: static Latin 500 cut of the OFL Oswald family
+
+Inter Regular
+  File: Inter-Regular.ttf
+  Copyright: The Inter Project Authors
+  License: SIL Open Font License 1.1 (OFL-Inter.txt)
+  Source: static Latin 400 cut of the OFL Inter family
+
+Do not replace these with a font whose license forbids embedding in a monetized video.

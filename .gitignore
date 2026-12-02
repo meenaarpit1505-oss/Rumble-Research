@@ -42,6 +42,9 @@ yarn-error.log*
 .rumble-profile
 /secrets/
 /data/
+/storage/
+/voice-py/.venv/
+/voice-py/**/__pycache__/
 /public/renders/*
 !/public/renders/.gitkeep
 

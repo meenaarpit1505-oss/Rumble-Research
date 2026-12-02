@@ -1,8 +1,6 @@
-import { execFile } from "child_process";
 import { existsSync } from "fs";
-import { writeFile } from "fs/promises";
+import { mkdir } from "fs/promises";
 import path from "path";
-import { promisify } from "util";
 import { getConfig } from "@/lib/env";
 import { videoAssetsDir } from "@/lib/storage";
 import { prepareAnchor } from "@/lib/tv-news/avatar";
@@ -18,10 +16,10 @@ import {
   type TvNewsShowDTO,
 } from "@/lib/tv-news/store";
 import { isCardShot, type VisualAsset } from "@/lib/tv-news/schema";
-import { KokoroTTSProvider } from "@/lib/video/providers/tts";
+import { estimateLipSyncCost, nvidiaPresent, renderGpuLipSync, renderHostedLipSync, selectLipSyncProvider } from "@/lib/tv-news/lipsync";
+import { synthesizeNarration } from "@/lib/tv-news/voice-provider";
+import { writeV2 } from "@/lib/tv-news/v2-store";
 import { addVideoAsset, getVideoProject, updateVideoProject, upsertVideoJob, type VideoProjectDTO } from "@/lib/video/store";
-
-const exec = promisify(execFile);
 
 export async function renderTvNewsProject(projectId: string): Promise<VideoProjectDTO> {
   const show = await getTvNewsShowByProject(projectId);
@@ -44,8 +42,57 @@ export async function renderTvNewsProject(projectId: string): Promise<VideoProje
     const anchor = await prepareAnchor(withStills.timeline.avatar.src);
     notices.push(anchor.note);
     const voice = await synthesizeVoice(withStills, notices);
+    const config = getConfig();
+    const gpu = await nvidiaPresent();
+    const seconds = withStills.timeline.durationInFrames / Math.max(1, withStills.timeline.fps);
+    const lipsyncChoice = selectLipSyncProvider({
+      allowPaid: withStills.timeline.allowPaidLipsync,
+      replicateKey: config.replicateToken,
+      syncKey: config.syncApiKey,
+      gpu,
+      sidecarUrl: config.lipsyncUrl,
+    });
+    const hostedEstimate = estimateLipSyncCost(config.replicateToken ? "replicate" : config.syncApiKey ? "sync" : lipsyncChoice.provider, seconds);
+    notices.push(hostedEstimate.usd > 0 ? `${hostedEstimate.note} About $${hostedEstimate.usd.toFixed(2)} for this video.` : lipsyncChoice.notice);
+    let lipsyncSrc: string | null = withStills.timeline.avatar.lipsyncSrc;
+    let lipsyncProvider = lipsyncChoice.provider;
+    if ((lipsyncChoice.provider === "replicate" || lipsyncChoice.provider === "sync") && voice?.path && anchor.halfBodyPath) {
+      const hosted = await renderHostedLipSync({
+        provider: lipsyncChoice.provider,
+        avatarPath: anchor.halfBodyPath,
+        audioPath: voice.path,
+        durationSeconds: seconds,
+      });
+      notices.push(hosted.notice);
+      lipsyncSrc = hosted.path;
+      if (!hosted.path) lipsyncProvider = "puppet";
+    } else if (lipsyncChoice.provider === "gpu" && voice?.path && anchor.halfBodyPath) {
+      const dest = path.join(videoAssetsDir(), "tv-cache", `gpu-${show.id}.mp4`);
+      await mkdir(path.dirname(dest), { recursive: true });
+      const gpuResult = await renderGpuLipSync(anchor.halfBodyPath, voice.path, dest);
+      notices.push(gpuResult.notice);
+      lipsyncSrc = gpuResult.path;
+      if (!gpuResult.path) lipsyncProvider = "puppet";
+    }
+    const leadFrames = (() => {
+      let frames = 0;
+      for (const shot of withStills.timeline.shots) {
+        if (shot.narration.trim()) break;
+        frames += shot.durationInFrames;
+      }
+      return frames;
+    })();
+    const words =
+      voice && voice.words.length > 0
+        ? voice.words.map((word) => ({
+            word: word.word,
+            startFrame: word.startFrame + leadFrames,
+            endFrame: word.endFrame + leadFrames,
+          }))
+        : withStills.timeline.words;
     const timeline = {
       ...withStills.timeline,
+      words,
       avatar: {
         ...withStills.timeline.avatar,
         src: withStills.timeline.avatar.src,
@@ -53,6 +100,8 @@ export async function renderTvNewsProject(projectId: string): Promise<VideoProje
         halfBodySrc: anchor.halfBodyPath,
         tier: anchor.tier,
         transparent: anchor.transparent,
+        lipsyncSrc,
+        lipsyncProvider,
       },
       audio: voice
         ? {
@@ -92,6 +141,20 @@ export async function renderTvNewsProject(projectId: string): Promise<VideoProje
       },
     });
     notices.push(...outputs.notices);
+    await writeV2(show.id, {
+      thumbnails: outputs.thumbnails,
+      shorts: outputs.shorts.map((clip) => ({
+        path: clip.path,
+        title: clip.title,
+        description: clip.description,
+        tags: clip.tags,
+        hook: clip.hook,
+      })),
+      titles: outputs.titles,
+      thumbnailScores: outputs.thumbnailScores,
+      graphics: outputs.graphics,
+      baked: outputs.baked,
+    });
 
     await addVideoAsset({
       projectId,
@@ -215,35 +278,19 @@ async function attachStills(show: TvNewsShowDTO, notices: string[]): Promise<TvN
 async function synthesizeVoice(
   show: TvNewsShowDTO,
   notices: string[],
-): Promise<{ path: string; kind: "kokoro" | "edge-tts" | "upload" | "mock" } | null> {
-  if (show.voiceKind === "upload" && show.voicePath && existsSync(show.voicePath)) {
-    return { path: show.voicePath, kind: "upload" };
-  }
+): Promise<{ path: string; kind: "kokoro" | "edge-tts" | "upload" | "mock" | "chatterbox" | "openvoice" | "elevenlabs"; words: import("@/lib/tv-news/schema").WordTiming[] } | null> {
   const text = spokenText(show.timeline);
-  if (!text.trim()) return null;
+  if (!text.trim() && !(show.voiceKind === "upload" && show.voicePath && existsSync(show.voicePath))) return null;
   const dest = path.join(videoAssetsDir(), `tv-voice-${show.id}.wav`);
-  if (show.voiceKind === "auto" || show.voiceKind === "kokoro") {
-    const tts = new KokoroTTSProvider();
-    const result = await tts.synthesize({ text, outputPath: dest, fps: show.timeline.fps });
-    if (!result.fallbackUsed && existsSync(result.audioPath)) {
-      return { path: result.audioPath, kind: "kokoro" };
-    }
-    notices.push(result.note);
-    if (show.voiceKind === "kokoro" && existsSync(result.audioPath)) {
-      return { path: result.audioPath, kind: "mock" };
-    }
-  }
-  if (show.voiceKind === "auto" || show.voiceKind === "edge-tts") {
-    const mp3 = path.join(videoAssetsDir(), `tv-voice-${show.id}.mp3`);
-    const voice = getConfig().edgeTtsVoice || "en-US-ChristopherNeural";
-    const textFile = path.join(videoAssetsDir(), `tv-voice-${show.id}.txt`);
-    try {
-      await writeFile(textFile, text, "utf8");
-      await exec("edge-tts", ["--voice", voice, "--file", textFile, "--write-media", mp3], { timeout: 180_000 });
-      if (existsSync(mp3)) return { path: mp3, kind: "edge-tts" };
-    } catch {
-      notices.push(`edge-tts (${voice}) is not installed. The local speech-cadence track will be used.`);
-    }
-  }
-  return null;
+  const result = await synthesizeNarration({
+    text,
+    dest,
+    fps: show.timeline.fps,
+    requested: show.voiceKind,
+    uploadPath: show.voicePath,
+  });
+  notices.push(result.notice);
+  if (!result.path || !existsSync(result.path)) return null;
+  const kind = result.engine;
+  return { path: result.path, kind, words: result.words };
 }

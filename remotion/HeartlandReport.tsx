@@ -1,14 +1,22 @@
 import React from "react";
-import { AbsoluteFill, Audio, Img, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, Img, OffthreadVideo, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { brandFor, type StudioBrand } from "../lib/tv-news/brand";
 import { shotAtFrame } from "../lib/tv-news/director";
+import { smoothstep } from "../lib/tv-news/easing";
 import { layoutFor } from "../lib/tv-news/layout";
 import { breathScale } from "../lib/tv-news/motion";
 import { isAnchorShot, type TvNewsShot, type TvNewsTimeline } from "../lib/tv-news/schema";
 
 export type HeartlandReportProps = {
   timeline: TvNewsTimeline;
+  graphicsOnly?: boolean;
 };
+
+const fontFace = `
+@font-face { font-family: "Bebas Neue"; src: url("${staticFile("fonts/BebasNeue-Regular.ttf")}") format("truetype"); }
+@font-face { font-family: "Oswald"; src: url("${staticFile("fonts/Oswald-Medium.ttf")}") format("truetype"); }
+@font-face { font-family: "Inter"; src: url("${staticFile("fonts/Inter-Regular.ttf")}") format("truetype"); }
+`;
 
 function studioFiles(preset: string): { wall: string; desk: string } {
   if (preset === "heartland-night") return { wall: "/tv-news/night-wall.svg", desk: "/tv-news/night-desk.svg" };
@@ -41,24 +49,27 @@ function clockLabel(epochMs: number, frame: number, fps: number): string {
   return `ET ${et}  IST ${ist}`;
 }
 
-const fontStack = '"Oswald", "Arial Narrow", Impact, sans-serif';
+const fontStack = '"Oswald", "Bebas Neue", "Inter", "Arial Narrow", Impact, sans-serif';
 
-export const HeartlandReport: React.FC<HeartlandReportProps> = ({ timeline }) => {
+export const HeartlandReport: React.FC<HeartlandReportProps> = ({ timeline, graphicsOnly = false }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const { shot, localFrame } = shotAtFrame(timeline.shots, frame);
+  const { shot, localFrame, index } = shotAtFrame(timeline.shots, frame);
   const brand = brandFor(timeline.preset);
   const layout = layoutFor(timeline.width, timeline.height);
   const files = studioFiles(timeline.preset);
   const shine = frame % (fps * 20) < fps * 0.35;
+  const flash = shot.tag === "BREAKING" && localFrame < Math.round(fps * 0.08);
+  const wipe = index > 0 && shot.paragraphStart && localFrame < Math.round(fps * 0.35);
   return (
-    <AbsoluteFill style={{ background: brand.wall, color: brand.ink, fontFamily: fontStack, overflow: "hidden" }}>
-      <Img src={files.wall} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-      <StoryPlate shot={shot} localFrame={localFrame} />
-      {isAnchorShot(shot.type) || shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? (
+    <AbsoluteFill style={{ background: graphicsOnly ? "transparent" : brand.wall, color: brand.ink, fontFamily: fontStack, overflow: "hidden" }}>
+      <style>{fontFace}</style>
+      {graphicsOnly ? null : <Img src={files.wall} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+      {graphicsOnly ? null : <StoryPlate shot={shot} localFrame={localFrame} />}
+      {!graphicsOnly && (isAnchorShot(shot.type) || shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN") ? (
         <Anchor shot={shot} timeline={timeline} frame={frame} localFrame={localFrame} fps={fps} />
       ) : null}
-      {isAnchorShot(shot.type) ? (
+      {!graphicsOnly && isAnchorShot(shot.type) ? (
         <Img src={files.desk} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
       ) : null}
       {shot.type === "QUOTE_CARD" && shot.quote ? <QuotePlate shot={shot} brand={brand} /> : null}
@@ -66,8 +77,21 @@ export const HeartlandReport: React.FC<HeartlandReportProps> = ({ timeline }) =>
       {shot.type === "COLD_OPEN" || shot.type === "COMING_UP" || shot.type === "OUTRO" ? (
         <Bumper shot={shot} brand={brand} />
       ) : null}
-      <Graphics shot={shot} timeline={timeline} brand={brand} frame={frame} fps={fps} shine={shine} layout={layout} />
-      {timeline.audio.src ? <Audio src={mediaSrc(timeline.audio.src) || timeline.audio.src} /> : null}
+      <Graphics shot={shot} timeline={timeline} brand={brand} frame={frame} localFrame={localFrame} fps={fps} shine={shine} layout={layout} />
+      {wipe ? (
+        <div
+          style={{
+            position: "absolute",
+            left: `${smoothstep(localFrame / Math.max(1, fps * 0.35)) * 100}%`,
+            top: 0,
+            width: 36,
+            height: "100%",
+            background: brand.gold,
+          }}
+        />
+      ) : null}
+      {flash ? <AbsoluteFill style={{ background: "white", opacity: 0.85 }} /> : null}
+      {!graphicsOnly && timeline.audio.src ? <Audio src={mediaSrc(timeline.audio.src) || timeline.audio.src} /> : null}
     </AbsoluteFill>
   );
 };
@@ -75,7 +99,7 @@ export const HeartlandReport: React.FC<HeartlandReportProps> = ({ timeline }) =>
 const StoryPlate: React.FC<{ shot: TvNewsShot; localFrame: number }> = ({ shot, localFrame }) => {
   const src = mediaSrc(shot.visual?.src);
   if (!src || shot.type === "COLD_OPEN" || shot.type === "QUOTE_CARD" || shot.type === "DATA_CARD") return null;
-  const progress = shot.durationInFrames <= 1 ? 0 : localFrame / shot.durationInFrames;
+  const progress = shot.durationInFrames <= 1 ? 0 : smoothstep(localFrame / shot.durationInFrames);
   const zoom = shot.kenBurns.zoomFrom + (shot.kenBurns.zoomTo - shot.kenBurns.zoomFrom) * progress;
   const full = shot.type === "FULLSCREEN_BROLL";
   const ots = shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN";
@@ -113,28 +137,27 @@ const Anchor: React.FC<{
   fps: number;
 }> = ({ shot, timeline, frame, localFrame, fps }) => {
   const blink = timeline.blinkFrames.includes(frame);
+  const video = mediaSrc(timeline.avatar.lipsyncSrc);
   const src =
     mediaSrc(blink ? null : timeline.avatar.halfBodySrc || timeline.avatar.cutoutSrc || timeline.avatar.src) ||
     (blink ? "/tv-news/anchor-blink.svg" : "/tv-news/anchor.svg");
   const loud = timeline.loudness[Math.min(timeline.loudness.length - 1, frame)] ?? 0;
   const breath = breathScale(localFrame, fps);
+  const push = 1 + 0.04 * smoothstep(localFrame / Math.max(1, shot.durationInFrames));
   const drift = Math.sin(localFrame / (fps * 2.4)) * 10;
   const bob = loud * 8;
   const width = shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? "42%" : `${34 * shot.scale}%`;
-  return (
-    <Img
-      src={src}
-      style={{
-        position: "absolute",
-        left: shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? "4%" : "50%",
-        bottom: shot.type === "OTS_BOX" ? "18%" : "12%",
-        width,
-        transform: `translateX(${shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? 0 : "-50%"}) translate(${drift}px, ${-bob}px) scale(${breath}) rotate(${loud > 0.72 ? -1.4 : 0}deg)`,
-        filter: "drop-shadow(0 18px 18px rgba(0,0,0,0.45))",
-        transformOrigin: "center bottom",
-      }}
-    />
-  );
+  const style: React.CSSProperties = {
+    position: "absolute",
+    left: shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? "4%" : "50%",
+    bottom: shot.type === "OTS_BOX" ? "18%" : "12%",
+    width,
+    transform: `translateX(${shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? 0 : "-50%"}) translate(${drift}px, ${-bob}px) scale(${breath * push}) rotate(${loud > 0.72 ? -1.4 : 0}deg)`,
+    filter: "drop-shadow(0 18px 18px rgba(0,0,0,0.45))",
+    transformOrigin: "center bottom",
+  };
+  if (video && !blink) return <OffthreadVideo src={video} style={style} />;
+  return <Img src={src} style={style} />;
 };
 
 const QuotePlate: React.FC<{ shot: TvNewsShot; brand: StudioBrand }> = ({ shot, brand }) => (
@@ -151,17 +174,25 @@ const QuotePlate: React.FC<{ shot: TvNewsShot; brand: StudioBrand }> = ({ shot, 
 const DataPlate: React.FC<{ shot: TvNewsShot; brand: StudioBrand; localFrame: number }> = ({ shot, brand, localFrame }) => {
   const points = shot.data?.points ?? [];
   const max = Math.max(...points.map((point) => Math.abs(point.value)), 1);
-  const reveal = Math.min(1, localFrame / 12);
+  const reveal = smoothstep(Math.min(1, localFrame / 18));
+  if (shot.data?.kind === "bignum") {
+    return (
+      <AbsoluteFill style={{ background: "rgba(5, 8, 16, 0.82)", justifyContent: "center", alignItems: "center" }}>
+        <div style={{ fontFamily: '"Bebas Neue", Oswald, sans-serif', fontSize: 160, color: brand.gold }}>{points[0]?.raw}</div>
+        <div style={{ marginTop: 12, fontSize: 28 }}>{shot.data.label}</div>
+      </AbsoluteFill>
+    );
+  }
   return (
     <AbsoluteFill style={{ background: "rgba(5, 8, 16, 0.82)", padding: "12% 10%", justifyContent: "center" }}>
       <div style={{ fontSize: 36, color: brand.gold, marginBottom: 24 }}>{shot.data?.label}</div>
-      {points.map((point) => (
+      {points.map((point, index) => (
         <div key={point.raw} style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 14 }}>
           <div style={{ width: 180, fontSize: 22 }}>{point.raw}</div>
-          <div style={{ flex: 1, height: 28, background: "rgba(255,255,255,0.08)" }}>
+          <div style={{ flex: 1, height: shot.data?.kind === "line" ? 8 : 28, background: "rgba(255,255,255,0.08)", position: "relative" }}>
             <div
               style={{
-                width: `${(Math.abs(point.value) / max) * 100 * reveal}%`,
+                width: `${(Math.abs(point.value) / max) * 100 * (shot.data?.kind === "line" ? (localFrame > index * 4 ? 1 : 0) : reveal)}%`,
                 height: "100%",
                 background: brand.accent,
               }}
@@ -188,10 +219,11 @@ const Graphics: React.FC<{
   timeline: TvNewsTimeline;
   brand: StudioBrand;
   frame: number;
+  localFrame: number;
   fps: number;
   shine: boolean;
   layout: ReturnType<typeof layoutFor>;
-}> = ({ shot, timeline, brand, frame, fps, shine, layout }) => {
+}> = ({ shot, timeline, brand, frame, localFrame, fps, shine, layout }) => {
   const words = timeline.words.filter((word) => frame >= word.startFrame && frame <= word.endFrame);
   const phrase = timeline.words.filter(
     (word) => word.startFrame >= (words[0]?.startFrame ?? frame) - fps && word.endFrame <= (words[0]?.endFrame ?? frame) + fps * 2,
@@ -206,6 +238,7 @@ const Graphics: React.FC<{
             position: "absolute",
             left: layout.tag.x,
             top: layout.tag.y,
+            transform: `translateX(${(1 - smoothstep(Math.min(1, localFrame / 8))) * -28}px)`,
             minWidth: layout.tag.w,
             height: layout.tag.h,
             background: shot.tag === "COMING UP" ? brand.accent : brand.danger,
@@ -268,6 +301,7 @@ const Graphics: React.FC<{
           background: "rgba(6, 10, 16, 0.9)",
           borderLeft: `8px solid ${brand.gold}`,
           padding: "12px 18px",
+          transform: `translateX(${(1 - smoothstep(Math.min(1, localFrame / 12))) * -100}%)`,
         }}
       >
         <div style={{ fontSize: Math.max(18, layout.lowerThird.h * 0.28) }}>{shot.headline}</div>

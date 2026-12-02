@@ -3,7 +3,12 @@ import { z } from "zod";
 import { STUDIO_PRESETS } from "@/lib/tv-news/brand";
 import { directScript, setShotCopy, setShotType, setShotVisual, reorderShots } from "@/lib/tv-news/director";
 import { assistScript } from "@/lib/tv-news/script-assist";
+import { matchBroll } from "@/lib/tv-news/broll-match";
+import { draftFromTopic } from "@/lib/tv-news/grounding";
+import { estimateLipSyncCost } from "@/lib/tv-news/lipsync";
 import { downloadBroll, searchBroll, writeGeneratedPlate } from "@/lib/tv-news/broll";
+import { writeV2 } from "@/lib/tv-news/v2-store";
+import { estimateVoiceCost } from "@/lib/tv-news/voice-provider";
 import { SHOT_TYPES, parseTvNewsTimeline, type VisualAsset } from "@/lib/tv-news/schema";
 import { assertTrackedAsset } from "@/lib/tv-news/license";
 import { addTvNewsAsset, getTvNewsShow, saveTvNewsShow } from "@/lib/tv-news/store";
@@ -13,12 +18,14 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const PatchSchema = z.object({
-  action: z.enum(["save", "direct", "assist", "broll", "reorder", "shot"]).default("save"),
+  action: z.enum(["save", "direct", "assist", "topic-script", "broll", "broll-options", "reorder", "shot", "approve-paid"]).default("save"),
   preset: z.enum(STUDIO_PRESETS).optional(),
   anchorName: z.string().max(80).optional(),
   topic: z.string().max(500).optional(),
   script: z.string().max(25000).optional(),
-  voiceKind: z.enum(["auto", "kokoro", "edge-tts", "upload"]).optional(),
+  voiceKind: z.enum(["auto", "kokoro", "edge-tts", "upload", "chatterbox", "openvoice", "elevenlabs"]).optional(),
+  neutral: z.boolean().optional(),
+  allowPaidLipsync: z.boolean().optional(),
   timeline: z.unknown().optional(),
   sources: z.array(z.string().max(500)).max(12).optional(),
   fromIndex: z.number().int().optional(),
@@ -28,6 +35,20 @@ const PatchSchema = z.object({
   headline: z.string().max(180).optional(),
   subhead: z.string().max(180).optional(),
   query: z.string().max(160).optional(),
+  candidate: z
+    .object({
+      provider: z.enum(["pexels", "pixabay", "wikimedia", "upload", "generated"]),
+      downloadUrl: z.string().max(2000),
+      previewUrl: z.string().max(2000).optional(),
+      license: z.string().max(200),
+      licenseUrl: z.string().max(500).optional(),
+      author: z.string().max(200),
+      sourceUrl: z.string().max(2000),
+      attribution: z.string().max(500),
+      requiresCredit: z.boolean(),
+      keywords: z.string().max(200).optional(),
+    })
+    .optional(),
 });
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
@@ -71,6 +92,38 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       });
       return NextResponse.json({ show, assist: result });
     }
+    if (body.action === "topic-script") {
+      const drafted = await draftFromTopic({
+        topic: body.topic ?? show.topic,
+        urls: body.sources ?? [],
+        neutral: body.neutral ?? show.timeline.neutralTone,
+      });
+      await writeV2(show.id, { claims: drafted.claims });
+      await updateVideoProject(show.projectId, { script: drafted.script, title: body.topic?.trim() || show.title });
+      const timeline = directScript(drafted.script, {
+        preset: show.preset,
+        anchorName: show.anchorName,
+        sources: (body.sources ?? []).map((url) => ({ url })),
+      });
+      const saved = await saveTvNewsShow(show.id, { timeline, topic: body.topic ?? show.topic });
+      return NextResponse.json({ show: saved, draft: drafted });
+    }
+    if (body.action === "broll-options" && body.shotId) {
+      const shot = show.timeline.shots.find((item) => item.id === body.shotId);
+      const sentence = body.query || shot?.narration || shot?.keywords || "news";
+      const matched = await matchBroll(sentence, body.query);
+      return NextResponse.json({ show, match: matched });
+    }
+    if (body.action === "approve-paid") {
+      const seconds = show.timeline.durationInFrames / Math.max(1, show.timeline.fps);
+      const timeline = { ...show.timeline, allowPaidLipsync: Boolean(body.allowPaidLipsync) };
+      const saved = await saveTvNewsShow(show.id, { timeline, voiceKind: body.voiceKind });
+      return NextResponse.json({
+        show: saved,
+        lipsync: estimateLipSyncCost("replicate", seconds),
+        voice: estimateVoiceCost("elevenlabs", (body.script || show.script).length),
+      });
+    }
     if (body.action === "reorder" && body.fromIndex !== undefined && body.toIndex !== undefined) {
       const timeline = reorderShots(show.timeline, body.fromIndex, body.toIndex);
       const saved = await saveTvNewsShow(show.id, { timeline });
@@ -86,9 +139,24 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       return NextResponse.json({ show: saved });
     }
     if (body.action === "broll" && body.shotId) {
-      const query = body.query || show.timeline.shots.find((shot) => shot.id === body.shotId)?.keywords || "news";
-      const found = await searchBroll(query);
-      const hit = found.hits[0];
+      const query = body.query || body.candidate?.keywords || show.timeline.shots.find((shot) => shot.id === body.shotId)?.keywords || "news";
+      const found = body.candidate
+        ? { hits: [] as Awaited<ReturnType<typeof searchBroll>>["hits"], notices: [] as string[] }
+        : await searchBroll(query);
+      const hit = body.candidate
+        ? {
+            provider: body.candidate.provider,
+            downloadUrl: body.candidate.downloadUrl,
+            previewUrl: body.candidate.previewUrl || body.candidate.downloadUrl,
+            license: body.candidate.license,
+            licenseUrl: body.candidate.licenseUrl || "",
+            author: body.candidate.author,
+            sourceUrl: body.candidate.sourceUrl,
+            attribution: body.candidate.attribution,
+            requiresCredit: body.candidate.requiresCredit,
+            keywords: body.candidate.keywords || query,
+          }
+        : found.hits[0];
       const downloaded = hit ? await downloadBroll(hit).catch(() => null) : null;
       const plate = downloaded && hit ? { path: downloaded, hit } : await writeGeneratedPlate(query, query);
       const visual: VisualAsset = {

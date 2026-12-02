@@ -26,7 +26,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const bytes = Buffer.from(await file.arrayBuffer());
     const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
     const ext = path.extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".bin";
-    const safeExt = [".png", ".jpg", ".jpeg", ".webp", ".wav", ".mp3", ".m4a"].includes(ext) ? ext : ".bin";
+    const safeExt = [".png", ".jpg", ".jpeg", ".webp", ".wav", ".mp3", ".m4a", ".webm"].includes(ext) ? ext : ".bin";
     const filename = `upload-${kind}-${hash}${safeExt}`;
     const dest = path.join(videoAssetsDir(), filename);
     await mkdir(videoAssetsDir(), { recursive: true });
