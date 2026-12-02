@@ -8,6 +8,12 @@ export function rendersDir(): string {
   return path.resolve(process.cwd(), "data", "renders");
 }
 
+export function videoAssetsDir(): string {
+  const configured = process.env.VIDEO_ASSETS_DIR?.trim();
+  if (configured) return path.resolve(configured);
+  return rendersDir();
+}
+
 export type ObjectStorage = {
   endpoint: string;
   bucket: string;
@@ -36,10 +42,16 @@ export function objectStorage(): ObjectStorage | null {
 export function contentTypeFor(name: string): string {
   const lower = name.toLowerCase();
   if (lower.endsWith(".mp4")) return "video/mp4";
+  if (lower.endsWith(".webm")) return "video/webm";
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
   if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".svg")) return "image/svg+xml";
   if (lower.endsWith(".m4a")) return "audio/mp4";
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
   if (lower.endsWith(".srt")) return "text/plain; charset=utf-8";
+  if (lower.endsWith(".json")) return "application/json; charset=utf-8";
   return "application/octet-stream";
 }
 

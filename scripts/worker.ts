@@ -21,7 +21,12 @@ async function main() {
   if (!process.env.WORKER_API_TOKEN?.trim()) {
     throw new Error("Set WORKER_API_TOKEN before starting the worker.");
   }
-  await migrate();
+  try {
+    await migrate();
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "migration failed";
+    console.warn(`[warn] Database migration skipped (${msg}). Continuing in local-disk fallback mode.`);
+  }
   await mkdir(rendersDir(), { recursive: true });
   startWorkerHttp();
   startScheduler();

@@ -12,9 +12,25 @@ import { ensureDir, renderDir } from "@/lib/media/ffmpeg";
 import { passwordsMatch } from "@/lib/password";
 import { checkTrackedVideos } from "@/lib/optimization/ab-rotator";
 import { enqueuePipeline } from "@/lib/pipeline/control";
-import { contentTypeFor, openStoredObject, publishMedia, rendersDir } from "@/lib/storage";
+import {
+  scanAllCompetitorsOnWorker,
+  scanCompetitorChannelOnWorker,
+  scanSingleKeywordOnWorker,
+  scanVideoUrlOnWorker,
+  syncMyChannelOnWorker,
+} from "@/lib/scrapers/channel-scanner";
+import { contentTypeFor, openStoredObject, publishMedia, rendersDir, videoAssetsDir } from "@/lib/storage";
+import { writeFile } from "fs/promises";
+import { addVideoAsset, getVideoProject, upsertVideoJob } from "@/lib/video/store";
+import {
+  runAvatarSyncStep,
+  runFullPreparationPipeline,
+  runRenderStep,
+  runStoryboardStep,
+  runVoiceAndTimestampsStep,
+} from "@/lib/video/worker-jobs";
 
-const MAX_BODY = 1_000_000;
+const MAX_BODY = 60_000_000;
 
 function tokenOk(request: IncomingMessage): boolean {
   const expected = (process.env.WORKER_API_TOKEN ?? "").trim();
@@ -61,13 +77,20 @@ async function statusPayload() {
 }
 
 async function streamFile(response: ServerResponse, name: string) {
-  const root = path.resolve(renderDir());
-  const file = path.resolve(root, name);
-  if (file.startsWith(`${root}${path.sep}`) && existsSync(file)) {
-    const info = await stat(file);
-    response.writeHead(200, { "Content-Type": contentTypeFor(name), "Content-Length": info.size, "Cache-Control": "private, max-age=60" });
-    createReadStream(file).pipe(response);
-    return;
+  const roots = Array.from(new Set([path.resolve(videoAssetsDir()), path.resolve(renderDir()), path.resolve(process.cwd(), "public", "video-demo")]));
+  for (const root of roots) {
+    const file = path.resolve(root, name);
+    if (file.startsWith(`${root}${path.sep}`) && existsSync(file)) {
+      const info = await stat(file);
+      response.writeHead(200, {
+        "Content-Type": contentTypeFor(name),
+        "Content-Length": info.size,
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, max-age=60",
+      });
+      createReadStream(file).pipe(response);
+      return;
+    }
   }
   const remote = await openStoredObject(name);
   if (!remote) {
@@ -158,6 +181,157 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       return;
     }
     sendJson(response, 400, { error: "Unknown worker action." });
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/keywords/scan") {
+    const body = await readJson(request);
+    const keyword = String(body.keyword ?? "").trim();
+    if (!keyword) {
+      sendJson(response, 400, { error: "keyword is required." });
+      return;
+    }
+    const result = await scanSingleKeywordOnWorker(keyword, {
+      velocity: typeof body.velocity === "number" ? body.velocity : undefined,
+      categoryHint: typeof body.categoryHint === "string" ? body.categoryHint : undefined,
+    });
+    sendJson(response, 200, result);
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/video/inspect") {
+    const body = await readJson(request);
+    const videoUrl = String(body.url ?? "").trim();
+    if (!videoUrl) {
+      sendJson(response, 400, { error: "url is required." });
+      return;
+    }
+    const result = await scanVideoUrlOnWorker(videoUrl);
+    sendJson(response, 200, result);
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/competitors/scan") {
+    const body = await readJson(request);
+    const competitorId = String(body.competitorId ?? "").trim();
+    if (competitorId) {
+      const result = await scanCompetitorChannelOnWorker(competitorId);
+      sendJson(response, 200, result);
+      return;
+    }
+    const result = await scanAllCompetitorsOnWorker();
+    sendJson(response, 200, result);
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/my-channel/sync") {
+    const body = await readJson(request);
+    const channelUrl = typeof body.channelUrl === "string" ? body.channelUrl.trim() : undefined;
+    const tryStudioSession = Boolean(body.tryStudioSession);
+    const result = await syncMyChannelOnWorker(channelUrl, { tryStudioSession });
+    sendJson(response, 200, result);
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/video/upload") {
+    const body = await readJson(request);
+    const projectId = String(body.projectId ?? "").trim();
+    const type = String(body.type ?? "background") as "background" | "avatar";
+    const fileName = mediaBasename(String(body.fileName ?? ""));
+    const dataBase64 = String(body.dataBase64 ?? "");
+    const label = String(body.label ?? "").trim();
+    const mimeType = typeof body.mimeType === "string" ? body.mimeType : null;
+    if (!projectId || !fileName || !dataBase64) {
+      sendJson(response, 400, { error: "projectId, fileName, and dataBase64 are required." });
+      return;
+    }
+    await ensureDir(videoAssetsDir());
+    const storedName = `${Date.now()}-${fileName}`;
+    const dest = path.join(videoAssetsDir(), storedName);
+    const buffer = Buffer.from(dataBase64, "base64");
+    await writeFile(dest, buffer);
+    const asset = await addVideoAsset({
+      projectId,
+      type,
+      path: dest,
+      label: label || fileName,
+      mimeType,
+      sizeBytes: buffer.byteLength,
+    });
+    sendJson(response, 201, { asset });
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/video/storyboard") {
+    const body = await readJson(request);
+    const projectId = String(body.projectId ?? "").trim();
+    if (!projectId) {
+      sendJson(response, 400, { error: "projectId is required." });
+      return;
+    }
+    const runAll = Boolean(body.runPipeline);
+    const project = runAll
+      ? await runFullPreparationPipeline({
+          projectId,
+          script: typeof body.script === "string" ? body.script : undefined,
+          instruction: typeof body.instruction === "string" ? body.instruction : undefined,
+          chromaKeyColor: typeof body.chromaKeyColor === "string" ? body.chromaKeyColor : undefined,
+        })
+      : await runStoryboardStep({
+          projectId,
+          script: typeof body.script === "string" ? body.script : undefined,
+          instruction: typeof body.instruction === "string" ? body.instruction : undefined,
+        });
+    sendJson(response, 200, { project });
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/video/voice") {
+    const body = await readJson(request);
+    const projectId = String(body.projectId ?? "").trim();
+    if (!projectId) {
+      sendJson(response, 400, { error: "projectId is required." });
+      return;
+    }
+    const project = await runVoiceAndTimestampsStep({
+      projectId,
+      voice: typeof body.voice === "string" ? body.voice : undefined,
+    });
+    sendJson(response, 200, { project });
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/video/avatar") {
+    const body = await readJson(request);
+    const projectId = String(body.projectId ?? "").trim();
+    if (!projectId) {
+      sendJson(response, 400, { error: "projectId is required." });
+      return;
+    }
+    const project = await runAvatarSyncStep({
+      projectId,
+      chromaKeyColor: typeof body.chromaKeyColor === "string" ? body.chromaKeyColor : undefined,
+    });
+    sendJson(response, 200, { project });
+    return;
+  }
+  if (request.method === "POST" && pathname === "/v1/video/render") {
+    const body = await readJson(request);
+    const projectId = String(body.projectId ?? "").trim();
+    if (!projectId) {
+      sendJson(response, 400, { error: "projectId is required." });
+      return;
+    }
+    if (body.sync === true) {
+      const project = await runRenderStep({ projectId });
+      sendJson(response, 200, { project });
+      return;
+    }
+    await upsertVideoJob({
+      projectId,
+      step: "render",
+      status: "running",
+      progress: 3,
+      error: null,
+      note: "Queued 1080p MP4 render on worker...",
+    });
+    void runRenderStep({ projectId }).catch((err) => {
+      console.error("[error] Worker video render failed:", err);
+    });
+    const project = await getVideoProject(projectId);
+    sendJson(response, 202, { queued: true, project });
     return;
   }
   sendJson(response, 404, { error: "Not found." });

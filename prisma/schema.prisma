@@ -248,3 +248,266 @@ model AbCheck {
 
   @@index([trackedId, checkedAt])
 }
+
+model KeywordWatch {
+  id        String   @id @default(cuid())
+  keyword   String   @unique
+  category  String   @default("Other")
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
+model KeywordSnapshot {
+  id               String   @id @default(cuid())
+  keyword          String
+  category         String
+  cpmTier          String
+  cpmMultiplier    Float
+  resultCount      Int      @default(0)
+  competitionScore Float    @default(0)
+  competitionLevel String   @default("Medium")
+  velocity         Float    @default(0)
+  saturation24h    Int      @default(0)
+  avgViews         Float    @default(0)
+  medianViews      Float    @default(0)
+  avgOutlierRatio  Float    @default(0)
+  maxOutlierRatio  Float    @default(0)
+  smallChannelWins Int      @default(0)
+  opportunityScore Float    @default(0)
+  scoreBreakdown   String
+  relatedKeywords  String
+  topVideos        String
+  recentVideos     String
+  supplyMode       String   @default("live")
+  createdAt        DateTime @default(now())
+
+  @@index([keyword, createdAt])
+  @@index([opportunityScore])
+}
+
+model GeneratorHistory {
+  id              String   @id @default(cuid())
+  input           String
+  inputType       String   @default("keyword")
+  resolvedKeyword String
+  category        String   @default("Other")
+  cpmTier         String   @default("Medium")
+  provider        String   @default("local")
+  titles          String
+  description     String
+  tags            String
+  contextTitles   String
+  saved           Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([resolvedKeyword])
+}
+
+model CompetitorChannel {
+  id             String               @id @default(cuid())
+  name           String
+  handle         String
+  channelUrl     String               @unique
+  avatarUrl      String?
+  description    String?
+  category       String               @default("Other")
+  followers      Int                  @default(0)
+  totalViews     Int                  @default(0)
+  videoCount     Int                  @default(0)
+  avgViews       Float                @default(0)
+  cadencePerWeek Float                @default(0)
+  bestDay        String?
+  bestHour       Int?
+  lastScannedAt  DateTime?
+  lastError      String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  snapshots      CompetitorSnapshot[]
+  videos         CompetitorVideo[]
+
+  @@index([createdAt])
+}
+
+model CompetitorSnapshot {
+  id           String            @id @default(cuid())
+  competitorId String
+  competitor   CompetitorChannel @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  followers    Int               @default(0)
+  totalViews   Int               @default(0)
+  videoCount   Int               @default(0)
+  avgViews     Float             @default(0)
+  createdAt    DateTime          @default(now())
+
+  @@index([competitorId, createdAt])
+}
+
+model CompetitorVideo {
+  id            String            @id @default(cuid())
+  competitorId  String
+  competitor    CompetitorChannel @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  url           String
+  title         String
+  thumbnail     String?
+  durationText  String?
+  views         Int               @default(0)
+  previousViews Int               @default(0)
+  viewsText     String?
+  uploadText    String?
+  uploadedAt    DateTime?
+  outlierScore  Float             @default(1)
+  firstSeenAt   DateTime          @default(now())
+  lastSeenAt    DateTime          @default(now())
+
+  @@unique([competitorId, url])
+  @@index([competitorId, views])
+  @@index([competitorId, uploadedAt])
+}
+
+model MyChannelProfile {
+  id                 String              @id @default(cuid())
+  channelUrl         String              @unique
+  name               String
+  handle             String
+  avatarUrl          String?
+  description        String?
+  followers          Int                 @default(0)
+  totalViews         Int                 @default(0)
+  videoCount         Int                 @default(0)
+  avgViews           Float               @default(0)
+  portfolioChannelId String?
+  manualRevenue      Float?
+  manualCtr          Float?
+  manualWatchHours   Float?
+  manualRpm          Float?
+  manualUpdatedAt    DateTime?
+  studioSyncStatus   String              @default("unavailable")
+  lastSyncedAt       DateTime?
+  lastError          String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  snapshots          MyChannelSnapshot[]
+  videos             MyChannelVideo[]
+}
+
+model MyChannelSnapshot {
+  id         String           @id @default(cuid())
+  profileId  String
+  profile    MyChannelProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  followers  Int              @default(0)
+  totalViews Int              @default(0)
+  videoCount Int              @default(0)
+  avgViews   Float            @default(0)
+  createdAt  DateTime         @default(now())
+
+  @@index([profileId, createdAt])
+}
+
+model MyChannelVideo {
+  id           String           @id @default(cuid())
+  profileId    String
+  profile      MyChannelProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  url          String
+  title        String
+  thumbnail    String?
+  durationText String?
+  views        Int              @default(0)
+  viewsText    String?
+  uploadText   String?
+  uploadedAt   DateTime?
+  viewsPerDay  Float            @default(0)
+  outlierScore Float            @default(1)
+  topic        String           @default("General")
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([profileId, url])
+  @@index([profileId, views])
+  @@index([profileId, uploadedAt])
+}
+
+// Best Upload Time: append-only view snapshots recorded by the worker scrapes.
+model VideoViewSnapshot {
+  id                 String    @id @default(cuid())
+  videoUrl           String
+  source             String
+  channelName        String?
+  channelUrl         String?
+  niche              String?
+  publishedAt        DateTime?
+  publishTimePrecise Boolean   @default(false)
+  views              Int       @default(0)
+  capturedAt         DateTime  @default(now())
+
+  @@index([videoUrl, capturedAt])
+  @@index([capturedAt])
+  @@index([source, capturedAt])
+}
+
+model AlertItem {
+  id               String   @id @default(cuid())
+  type             String
+  severity         String   @default("info")
+  title            String
+  message          String
+  url              String?
+  channelName      String?
+  read             Boolean  @default(false)
+  notifiedExternal Boolean  @default(false)
+  metadata         String?
+  createdAt        DateTime @default(now())
+
+  @@index([read, createdAt])
+  @@index([type, createdAt])
+}
+
+model VideoProject {
+  id          String       @id @default(cuid())
+  title       String
+  script      String       @default("")
+  chatHistory String       @default("[]")
+  timeline    String       @default("{}")
+  status      String       @default("draft")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  assets      VideoAsset[]
+  jobs        VideoJob[]
+
+  @@index([createdAt])
+  @@index([status, updatedAt])
+}
+
+model VideoAsset {
+  id        String       @id @default(cuid())
+  projectId String
+  project   VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type      String
+  path      String
+  label     String       @default("")
+  order     Int          @default(0)
+  mimeType  String?
+  sizeBytes Int?
+  createdAt DateTime     @default(now())
+
+  @@index([projectId, type, order])
+}
+
+model VideoJob {
+  id         String       @id @default(cuid())
+  projectId  String
+  project    VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  step       String
+  status     String       @default("pending")
+  progress   Int          @default(0)
+  error      String?
+  outputPath String?
+  meta       String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([projectId, step, createdAt])
+  @@index([status, createdAt])
+}

@@ -7,6 +7,7 @@ export type ScrapedVideo = {
   title: string;
   url: string;
   thumbnail: string | null;
+  durationText?: string | null;
   views: number;
   viewsText: string | null;
   uploadText: string | null;
@@ -104,13 +105,98 @@ function readCount(el: cheerio.Cheerio<AnyNode>): { value: number; text: string 
   return { value: parseCount(text), text };
 }
 
+export function formatDurationSeconds(raw: string | number | null | undefined): string | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const trimmed = String(raw).trim();
+  if (/^\d+:\d{2}(:\d{2})?$/.test(trimmed)) return trimmed;
+  const total = Number(trimmed);
+  if (!Number.isFinite(total) || total < 0) return null;
+  const seconds = Math.round(total);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(secs)}` : `${minutes}:${pad(secs)}`;
+}
+
+function parseRumCardVideo(
+  $: cheerio.CheerioAPI,
+  root: cheerio.Cheerio<AnyNode>,
+  now: Date,
+  position: number,
+): ScrapedVideo | null {
+  const title = cleanText(
+    root.attr("video-title") || root.find(".rum-card-video__title").first().text() || root.find("img").first().attr("alt") || "",
+  );
+  const url = absolutizeRumble(
+    root.attr("url") || root.find("a[href*='/v'], a[href*='rumble.com/v']").first().attr("href"),
+  );
+  const thumbnail = absolutizeRumble(
+    root.attr("src") || root.find("img").first().attr("src") || root.find("img").first().attr("data-src") || undefined,
+  );
+  const durationText =
+    formatDurationSeconds(root.attr("duration")) ||
+    cleanText(root.find("[class*='badge--duration'], [class*='duration']").first().text()) ||
+    null;
+
+  const viewsAttr = (root.attr("views") ?? "").trim();
+  let views = 0;
+  let viewsText: string | null = null;
+  if (/^\d+$/.test(viewsAttr)) {
+    views = Number(viewsAttr);
+    viewsText = viewsAttr;
+  }
+  const metaText = cleanText(root.find(".rum-card-video__meta-link, .rum-card-video__meta").first().text());
+  const viewsMatch = metaText.match(/([\d.,]+\s*[KMB]?)\s+views/i);
+  if (viewsMatch?.[1]) {
+    viewsText = `${viewsMatch[1].trim()} views`;
+    if (!views) views = parseCount(viewsMatch[1]);
+  } else if (!views && viewsAttr) {
+    views = parseCount(viewsAttr);
+  }
+
+  const uploadFromMeta = metaText
+    ? cleanText(metaText.split(/[・·•]/)[0] ?? "")
+    : "";
+  const timeAttr = root.attr("time") || root.attr("scheduled-time") || null;
+  const uploadedAt = parseTimestamp(timeAttr, uploadFromMeta || null, now);
+  const channelName = cleanText(root.attr("creator-name") || root.find(".rum-card-video__channel").first().text()) || null;
+  const channelUrl = absolutizeRumble(root.attr("creator-url") || root.find(".rum-card-video__channel a, a[href*='/c/'], a[href*='/user/']").first().attr("href"));
+
+  if (!title || !url) return null;
+  return {
+    title,
+    url,
+    thumbnail,
+    durationText,
+    views,
+    viewsText,
+    uploadText: uploadFromMeta || null,
+    uploadedAt,
+    channelName,
+    channelUrl,
+    subscribers: null,
+    outlierRatio: null,
+    isLast24h: isWithinHours(uploadedAt, 24, now),
+    position,
+  };
+}
+
+function listingCards($: cheerio.CheerioAPI): AnyNode[] {
+  const rumCards = $("rum-card-video").toArray();
+  if (rumCards.length > 0) return rumCards;
+  const listing = $("li.video-listing-entry").toArray();
+  if (listing.length > 0) return listing;
+  const articles = $("article.video-item").toArray();
+  if (articles.length > 0) return articles;
+  return $(".videostream").toArray();
+}
+
 export function parseRumbleSearchHtml(html: string, options?: { now?: Date; limit?: number }): ScrapedVideo[] {
   const now = options?.now ?? new Date();
   const limit = options?.limit ?? 15;
   const $ = cheerio.load(html);
-  let cards = $("li.video-listing-entry").toArray();
-  if (cards.length === 0) cards = $("article.video-item").toArray();
-  if (cards.length === 0) cards = $(".videostream").toArray();
+  const cards = listingCards($);
 
   const videos: ScrapedVideo[] = [];
   const seen = new Set<string>();
@@ -118,7 +204,11 @@ export function parseRumbleSearchHtml(html: string, options?: { now?: Date; limi
   for (const card of cards) {
     if (videos.length >= limit) break;
     const root = $(card);
-    const video = attempt(() => parseCard($, root, now, videos.length + 1), null);
+    const isRumCard = (root.prop("tagName") ?? "").toString().toLowerCase() === "rum-card-video";
+    const video = attempt(
+      () => (isRumCard ? parseRumCardVideo($, root, now, videos.length + 1) : parseCard($, root, now, videos.length + 1)),
+      null,
+    );
     if (!video || !video.title || !video.url) continue;
     if (seen.has(video.url)) continue;
     seen.add(video.url);
@@ -153,6 +243,12 @@ function parseCard(
     return absolutizeRumble(src);
   }, null);
 
+  const durationText = attempt(() => {
+    const el = root.find(".video-item--duration, [class*='duration']").first();
+    const raw = cleanText(el.attr("data-value") || el.text() || "");
+    return raw || null;
+  }, null);
+
   const views = attempt(() => {
     const el = firstElement($, root, VIEW_SELECTORS);
     if (el) return readCount(el);
@@ -180,6 +276,7 @@ function parseCard(
     title,
     url,
     thumbnail,
+    durationText,
     views: views.value,
     viewsText: views.text || null,
     uploadText: time.text,

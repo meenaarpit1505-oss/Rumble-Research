@@ -4,7 +4,14 @@ import type { NextConfig } from "next";
 const root = process.cwd();
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["cheerio", "rss-parser", "@prisma/client", "prisma"],
+  serverExternalPackages: [
+    "cheerio",
+    "rss-parser",
+    "@prisma/client",
+    "prisma",
+    "@remotion/bundler",
+    "@remotion/renderer",
+  ],
   outputFileTracingExcludes: {
     "*": [
       "./node_modules/playwright/**",
@@ -13,6 +20,10 @@ const nextConfig: NextConfig = {
       "./node_modules/puppeteer-extra-plugin-stealth/**",
       "./node_modules/fluent-ffmpeg/**",
       "./node_modules/@aws-sdk/**",
+      "./node_modules/@remotion/bundler/**",
+      "./node_modules/@remotion/renderer/**",
+      "./node_modules/@remotion/compositor-*/**",
+      "./node_modules/esbuild/**",
     ],
   },
   webpack: (config) => {
@@ -22,6 +33,8 @@ const nextConfig: NextConfig = {
       "playwright-extra": path.join(root, "lib/stubs/heavy.ts"),
       "puppeteer-extra-plugin-stealth": path.join(root, "lib/stubs/heavy.ts"),
       "fluent-ffmpeg": path.join(root, "lib/stubs/ffmpeg.ts"),
+      "@remotion/bundler": path.join(root, "lib/stubs/remotion.ts"),
+      "@remotion/renderer": path.join(root, "lib/stubs/remotion.ts"),
     };
     return config;
   },

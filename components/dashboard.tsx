@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { NicheDrawer } from "@/components/niche-drawer";
 import { GrowthDesk } from "@/components/growth-desk";
+import { SiteNav } from "@/components/site-nav";
 import { formatRatio, titleCase } from "@/lib/utils";
 
 type NicheRow = {
@@ -170,6 +171,7 @@ export function Dashboard() {
 
   return (
     <main className="relative mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-6">
+      <SiteNav />
       <header className="flex flex-col gap-4 border-b border-line pb-5 md:flex-row md:items-end md:justify-between">
         <div>
           <div className="mb-2 flex items-center gap-2 text-lime">

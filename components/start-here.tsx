@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
+import { SiteNav } from "@/components/site-nav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -126,7 +127,9 @@ export function StartHere() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-6">
+      <SiteNav />
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div>
         <Link href="/" className="text-xs uppercase tracking-[0.18em] text-lime">Rumble Radar</Link>
         <h1 className="mt-2 text-3xl font-semibold">Start here</h1>
@@ -217,6 +220,7 @@ export function StartHere() {
           {message ? <p className="text-sm text-lime">{message}</p> : null}
         </section>
       ) : null}
+      </div>
     </main>
   );
 }

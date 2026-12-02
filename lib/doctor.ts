@@ -1,7 +1,7 @@
 import { execFile } from "child_process";
 import { existsSync } from "fs";
 import { promisify } from "util";
-import { prisma } from "@/lib/db";
+import { friendlyDbError, prisma } from "@/lib/db";
 import { getConfig } from "@/lib/env";
 import type { DoctorCheck } from "@/lib/doctor-types";
 import { profileDir, proxyList, storageStatePath } from "@/lib/scrapers/session-fetch";
@@ -19,6 +19,18 @@ async function commandOk(command: string, args: string[]): Promise<boolean> {
   }
 }
 
+async function urlReachable(url: string): Promise<boolean> {
+  if (!url) return false;
+  try {
+    const clean = url.replace(/\/$/, "");
+    const target = clean.endsWith("/v1") ? `${clean}/models` : `${clean}/health`;
+    const res = await fetch(target, { method: "GET", signal: AbortSignal.timeout(1500) });
+    return res.ok || res.status === 401;
+  } catch {
+    return false;
+  }
+}
+
 export async function runDoctor(): Promise<DoctorCheck[]> {
   const config = getConfig();
   const ffmpeg = await commandOk("ffmpeg", ["-version"]);
@@ -30,6 +42,15 @@ export async function runDoctor(): Promise<DoctorCheck[]> {
   } catch {
     browser = false;
   }
+  const [llmOk, kokoroHttpOk, whisperHttpOk, musetalkHttpOk] = await Promise.all([
+    urlReachable(config.videoLlmBaseUrl),
+    urlReachable(config.kokoroUrl),
+    urlReachable(config.whisperUrl),
+    urlReachable(config.musetalkUrl),
+  ]);
+  const kokoroOk = kokoroHttpOk || Boolean(config.kokoroCli && existsSync(config.kokoroCli));
+  const whisperOk = whisperHttpOk || Boolean(config.whisperCli && existsSync(config.whisperCli));
+  const remotionEntry = existsSync("remotion/index.ts");
   let database = false;
   let databaseDetail = "Could not open the SQLite file.";
   try {
@@ -37,11 +58,32 @@ export async function runDoctor(): Promise<DoctorCheck[]> {
     database = true;
     databaseDetail = "Postgres is ready.";
   } catch (error) {
-    databaseDetail = error instanceof Error ? error.message : databaseDetail;
+    databaseDetail = friendlyDbError(error, databaseDetail);
   }
   const proxy = proxyList();
   const session = storageStatePath();
   const profile = profileDir();
+  let competitorCount = 0;
+  let keywordSnapshotCount = 0;
+  let myChannelConfigured = Boolean(config.myChannelUrl);
+  let myChannelDetail = config.myChannelUrl ? `Channel URL set (${config.myChannelUrl}).` : "No Rumble channel URL saved yet.";
+  if (database) {
+    try {
+      const [comp, snaps, myProf] = await Promise.all([
+        prisma.competitorChannel.count(),
+        prisma.keywordSnapshot.count(),
+        prisma.myChannelProfile.findFirst({ select: { channelUrl: true, name: true, videoCount: true } }),
+      ]);
+      competitorCount = comp;
+      keywordSnapshotCount = snaps;
+      if (myProf) {
+        myChannelConfigured = true;
+        myChannelDetail = `${myProf.name} (${myProf.channelUrl}) · ${myProf.videoCount} videos tracked.`;
+      }
+    } catch {
+      // tables may not be migrated yet
+    }
+  }
   return [
     {
       id: "ffmpeg",
@@ -105,6 +147,79 @@ export async function runDoctor(): Promise<DoctorCheck[]> {
       ok: Boolean((session && existsSync(session)) || (profile && existsSync(profile))),
       detail: session && existsSync(session) ? `Session file found at ${session}.` : profile && existsSync(profile) ? `Browser profile folder found at ${profile}.` : "No saved login yet.",
       fix: "On a computer with a screen, run npm run rumble:login. Set RUMBLE_HEADLESS=false the first time if a check page appears.",
+    },
+    {
+      id: "keywords-generator",
+      label: "Keyword explorer & SEO generator",
+      ok: database,
+      detail: database
+        ? `Ready (${keywordSnapshotCount} keyword snapshot${keywordSnapshotCount === 1 ? "" : "s"} stored). Local free generator is active${config.openaiKey ? " + OpenAI enabled" : ""}.`
+        : "Waiting for Postgres connection.",
+      fix: "Run npx prisma migrate deploy and npm run seed:demo to load initial keyword snapshots.",
+    },
+    {
+      id: "competitor-tracker",
+      label: "Competitor channel tracker",
+      ok: database,
+      detail: database
+        ? `Tracking ${competitorCount} competitor channel${competitorCount === 1 ? "" : "s"} on schedule ${config.competitorCron}.`
+        : "Waiting for Postgres connection.",
+      fix: "Open /competitors to add any Rumble /c/... or /user/... channel.",
+    },
+    {
+      id: "my-channel",
+      label: "My Channel stats",
+      ok: myChannelConfigured,
+      detail: myChannelDetail,
+      fix: "Open /my-channel and save your public Rumble channel URL (/c/... or /user/...) to auto-import videos.",
+    },
+    {
+      id: "remotion",
+      label: "Remotion / Chromium renderer",
+      ok: remotionEntry && (browser || ffmpeg),
+      detail:
+        remotionEntry && browser
+          ? "Remotion composition & headless Chromium are ready for local 1920x1080@30fps MP4 rendering."
+          : remotionEntry && ffmpeg
+            ? "Remotion composition ready (ffmpeg 1080p fallback active until Chromium is installed)."
+            : "Missing Remotion entry or Chromium.",
+      fix: "Run npx playwright install chromium on the worker.",
+    },
+    {
+      id: "video-llm",
+      label: "Video AI Director (Ollama / LLM)",
+      ok: llmOk,
+      detail: llmOk
+        ? `Connected to ${config.videoLlmBaseUrl} (model: ${config.videoLlmModel}).`
+        : `Missing / offline (${config.videoLlmBaseUrl}) — mock active: deterministic local storyboarder is used.`,
+      fix: "Optional: install Ollama (https://ollama.com), run `ollama pull llama3.2`, and set VIDEO_LLM_BASE_URL=http://localhost:11434/v1.",
+    },
+    {
+      id: "kokoro",
+      label: "Kokoro TTS (Local Voiceover)",
+      ok: kokoroOk,
+      detail: kokoroOk
+        ? `Kokoro local voiceover ready (${config.kokoroUrl || config.kokoroCli}).`
+        : "Missing — mock active: local WAV speech-cadence generator is used.",
+      fix: "Optional: start `/services/video-bridge` (`uvicorn main:app --port 8090`) and set KOKORO_URL=http://127.0.0.1:8090.",
+    },
+    {
+      id: "whisper",
+      label: "Whisper (Word Timestamps)",
+      ok: whisperOk,
+      detail: whisperOk
+        ? `Whisper word-timestamp alignment ready (${config.whisperUrl || config.whisperCli}).`
+        : "Missing — mock active: word-length & speaking-rate frame estimator is used.",
+      fix: "Optional: start `/services/video-bridge` or install faster-whisper / whisper.cpp and set WHISPER_URL or WHISPER_CLI.",
+    },
+    {
+      id: "musetalk",
+      label: "MuseTalk (Avatar Lip-Sync)",
+      ok: musetalkHttpOk,
+      detail: musetalkHttpOk
+        ? `MuseTalk portrait lip-sync service ready (${config.musetalkUrl}).`
+        : "Missing — mock active: static portrait with audio-reactive talking glow & ffmpeg chromakey is used.",
+      fix: "Optional: start `/services/video-bridge` with MuseTalk weights and set MUSETALK_URL=http://127.0.0.1:8090.",
     },
   ];
 }

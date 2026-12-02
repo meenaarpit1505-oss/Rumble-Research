@@ -1,6 +1,27 @@
 # Rumble Radar
 
-Find a niche, record a commentary, and upload it. The score is calculated in the app. Missing API keys do not crash anything. They turn off the extra features and say so on the Setup page.
+Find a niche, explore keywords, generate Rumble SEO packages, track competitors, monitor your own channel stats, record a commentary, and upload it. Every feature works 100% free out of the box using public Rumble pages, free RSS feeds (Google Trends + news desks), and the local template/mining engine. Missing API keys do not crash anything. They turn off the extra features and say so on the Setup page.
+
+## Pages in the VidIQ-for-Rumble suite
+
+- **`/` (Research Desk)**: High-CPM niche discovery board, live pipeline logs, and the Growth Desk (render queue, X drafts, A/B watchdog, homepage visual patterns).
+- **`/keywords` (Keyword & Trending Topic Explorer)**: Type any keyword for a Rumble-specific read (result count, competition level, top & recent videos with upload age, 24h saturation, views/followers outlier ratio, related keywords mined from competing titles, and Opportunity Score), plus a Trending Topics overlay (Google Trends + News RSS + optional X) and saved keywords watchlist with Postgres snapshot history charts.
+- **`/generate` (Title, Description & Tag Generator)**: Input a topic, keyword, draft title, or Rumble video URL. Outputs 10 title options (with CTR score and character count), a full SEO description (hook, summary, timestamps placeholder, hashtags), and 15–25 tags scored by frequency and performance in current Rumble results. Works free locally (or uses `OPENAI_API_KEY` if set), with one-click copy buttons and saved history.
+- **`/video-generator` (Local-First AI Video Generator)**: Chat-driven split-screen workspace where you paste a script, upload background screenshots/diagrams, and upload a talking avatar (portrait image or `.webm`/`.mp4` green-screen video). Automatically builds a storyboard, synthesizes voiceover & word-level timestamps, previews live at 30fps via `@remotion/player`, and exports a 1920×1080 H.264 MP4 on the worker via `@remotion/renderer`. Includes a one-click **Load Demo Project** mode that previews and exports a real 1080p MP4 immediately with zero Python models, zero LLMs, and no internet.
+- **`/competitors` (Competitor Channel Tracking)**: Track any number of Rumble channels (`/c/...` or `/user/...`, no 3-channel cap). Worker cron (`COMPETITOR_CRON`, every 6h by default) snapshots followers, videos, views, and upload times. Shows growth charts, upload cadence, best upload days/hours, top 7d/30d videos, outliers, and in-app + Discord/Telegram alerts for new uploads and view spikes.
+- **`/my-channel` (My Channel Stats Dashboard)**: Enter your Rumble channel URL once to auto-import all public videos and track followers/views over time. Includes KPI cards (7d/30d growth), growth charts, sortable per-video table, best-performing topics and upload windows, plain-English recommendations, manual/session Studio metrics (Revenue, CTR, Watch Time), and integration with `PortfolioChannel` / `TrackedVideo`.
+- **`/upload-timing` (Best Upload Time)**: see the section below.
+- **`/start` (Create & Upload Wizard)** & **`/setup` (Doctor Checklist)**.
+
+### Best Upload Time (`/upload-timing`)
+
+Rumble does not publish audience-activity data, so this page estimates good upload slots from public video performance the tool already stores: tracked competitor videos, keyword-scan results, and your own channel's videos. Each video is bucketed by the UTC day and hour it was published and compared with its own channel's typical video. When the worker has captured a view snapshot in the first 48 hours, the score is views per hour; otherwise it is total views adjusted for age. A slot needs at least 3 videos (adjustable) to be recommended, and confidence is low/medium/high by sample size and channel diversity. Your own uploads count double once you have 10 or more.
+
+- Shows a 7×24 heatmap (IST by default, with a US Eastern toggle) and the top 3–5 slots, e.g. "Tue 8:30 PM IST (10:00 AM ET)".
+- Filters: niche/keyword, competitor set, or "my channel only". A compact "Best time to upload" card also appears on `/my-channel` and next to the `/generate` output.
+- Data: competitor, keyword, and my-channel scans on the worker now append rows to `VideoViewSnapshot` (migration `20261124000000_upload_timing`). Videos with only a "3 days ago" label and no exact time are skipped, because their hour is unknown. Demo seed rows are never used.
+- `TIMING_DISPLAY_ZONES` (default `Asia/Kolkata,America/New_York`) sets the display zones. `GET /api/timing?scope=all|competitors|keywords|mine&niche=&channels=&minSample=3&days=180` returns the JSON.
+- `/setup` shows how much timing data is stored.
 
 ## Quick start in 15 minutes
 
@@ -134,11 +155,13 @@ Manual runs from the dashboard call the worker. The Next.js server only reads an
 
 ## Content and growth engine
 
-The same worker also runs three more schedules:
+The same worker also runs five more schedules:
 
 - `HOMEPAGE_CRON` (default every 2 hours) reads the Rumble homepage, Trending, and Editor's Picks. Small channels on those pages are sent to vision, or to a local pattern guess when `OPENAI_API_KEY` is empty. Those patterns are written into thumbnail briefs.
 - `RENDER_CRON` (default every minute) renders one queued video at a time.
 - `AB_CRON` (default every 30 minutes) checks registered Rumble URLs. A miss inside the first two hours sends a Discord payload for Variant B.
+- `COMPETITOR_CRON` (default `0 */6 * * *`, every 6 hours) snapshots all tracked competitor channels (`/competitors`), records follower & view growth, and fires in-app + Discord/Telegram alerts when a new upload lands or a video spikes above `COMPETITOR_SPIKE_MULTIPLIER` (default `2.2x` channel average).
+- `MY_CHANNEL_CRON` (default `15 */6 * * *`, every 6 hours) syncs your configured Rumble channel (`MY_CHANNEL_URL` or saved in `/my-channel`) and updates follower/view snapshots and `TrackedVideo` rows.
 
 Install ffmpeg before rendering:
 
@@ -164,3 +187,26 @@ npm run rumble:login
 That writes `secrets/rumble-storage.json`. Set `ENABLE_STUDIO_SWAP=true` only after that file exists. The A/B watchdog can then try a title swap with the saved session.
 
 The portfolio holds at most three channels. Each one shows niche keywords, tracked videos, views per day, estimated RPM, and a Kill, Hold, or Scale call after 30 days of history.
+
+## Local-First Video Generator (`/video-generator`)
+
+`/video-generator` turns a technical script, background screenshots/diagrams, and a talking avatar into a 1920×1080 (30fps, H.264 MP4 + AAC audio) explainer video for your Rumble channel.
+
+### How it works (and why Demo Mode works out of the box)
+
+1. **Storyboarding (`lib/video/storyboard.ts`)**: Uses the Vercel AI SDK (`generateObject()` + `@ai-sdk/openai-compatible`) against a local LLM such as Ollama (`VIDEO_LLM_BASE_URL`, default `http://localhost:11434/v1`). When no local LLM is running, it automatically falls back to a deterministic local storyboarder that splits your script into sections, assigns uploaded images round-robin, uses the `hero` avatar layout for intro/outro and `pip` in between, and applies follow-up chat layout instructions.
+2. **Voice & Word Timestamps (`lib/video/providers/tts.ts`, `lib/video/providers/whisper.ts`)**: Connects to local **Kokoro TTS** (`KOKORO_URL` / `KOKORO_CLI`) and local **Whisper** (`WHISPER_URL` / `WHISPER_CLI`). When not installed, it generates a clean local WAV voice cadence track and estimates word-level `{word, startFrame, endFrame}` timings from word length, punctuation pauses, and speaking rate.
+3. **Avatar Overlay (`lib/video/providers/avatar.ts`)**: Connects to local **MuseTalk** (`MUSETALK_URL`) for portrait lip-sync, or runs `ffmpeg` `chromakey` on uploaded green-screen `.mp4`/`.webm` videos to produce transparent WebM VP9 alpha overlays. When MuseTalk is not running, static portraits animate with an audio-reactive talking scale and glow effect.
+4. **Remotion Compositor & Worker Renderer (`remotion/`, `lib/video/remotion-render.ts`)**: Shares the exact same `<ExplainerVideo />` composition (`<AnimatedBackground />`, `<AvatarOverlay />`, `<DynamicCaptions />`, `<AudioTrack />`) between `@remotion/player` in the browser and `renderMedia()` on the worker.
+
+### Optional local AI setup (Ollama, Kokoro, Whisper, MuseTalk)
+
+All local models are optional:
+
+- **Ollama (AI Director)**: Install from [ollama.com](https://ollama.com), run `ollama pull llama3.2`, and set `VIDEO_LLM_BASE_URL="http://localhost:11434/v1"` and `VIDEO_LLM_MODEL="llama3.2"`.
+- **Python FastAPI Video Bridge (`/services/video-bridge`)**: A ready-to-run FastAPI server wrapping `kokoro`, `faster-whisper`, and `MuseTalk` is included in [`services/video-bridge/README.md`](services/video-bridge/README.md). Start it on port `8090` and set `KOKORO_URL`, `WHISPER_URL`, and `MUSETALK_URL` to `http://127.0.0.1:8090`.
+
+### Remotion License Note
+
+This project uses [Remotion](https://www.remotion.dev) (`remotion`, `@remotion/player`, `@remotion/bundler`, `@remotion/renderer`) for local video preview and rendering. Remotion is **free for individuals and small companies/teams of up to 3 people** under the [Remotion License](https://www.remotion.dev/license). Larger commercial teams (4+ people) must obtain a company license from Remotion.
+
