@@ -65,6 +65,11 @@ export type AppConfig = {
   whisperCli: string;
   musetalkUrl: string;
   videoAssetsDir: string;
+  llmBaseUrl: string;
+  llmApiKey: string;
+  llmModel: string;
+  edgeTtsVoice: string;
+  lipsyncUrl: string;
 };
 
 export function getConfig(): AppConfig {
@@ -122,5 +127,22 @@ export function getConfig(): AppConfig {
     whisperCli: process.env.WHISPER_CLI?.trim() ?? "",
     musetalkUrl: process.env.MUSETALK_URL?.trim() ?? "",
     videoAssetsDir: process.env.VIDEO_ASSETS_DIR?.trim() ?? "",
+    llmBaseUrl:
+      process.env.LLM_BASE_URL?.trim() ||
+      process.env.VIDEO_LLM_BASE_URL?.trim() ||
+      process.env.OPENAI_BASE_URL?.trim() ||
+      "",
+    llmApiKey:
+      process.env.LLM_API_KEY?.trim() ||
+      process.env.VIDEO_LLM_API_KEY?.trim() ||
+      process.env.OPENAI_API_KEY?.trim() ||
+      "",
+    llmModel:
+      process.env.LLM_MODEL?.trim() ||
+      process.env.VIDEO_LLM_MODEL?.trim() ||
+      process.env.OPENAI_MODEL?.trim() ||
+      "",
+    edgeTtsVoice: process.env.EDGE_TTS_VOICE?.trim() || "en-US-ChristopherNeural",
+    lipsyncUrl: process.env.LIPSYNC_URL?.trim() || process.env.MUSETALK_URL?.trim() || "",
   };
 }

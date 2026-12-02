@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12345c"/>
+      <stop offset="1" stop-color="#071426"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <rect x="180" y="70" width="1560" height="560" rx="18" fill="#050d18"/>
+  <rect x="200" y="90" width="1520" height="520" fill="#0c2340"/>
+  <g fill="#d4a24c" opacity="0.85">
+    <rect x="230" y="430" width="46" height="150"/>
+    <rect x="290" y="360" width="38" height="220"/>
+    <rect x="340" y="400" width="52" height="180"/>
+    <rect x="410" y="320" width="30" height="260"/>
+    <rect x="1500" y="390" width="40" height="190"/>
+    <rect x="1560" y="340" width="55" height="240"/>
+    <rect x="1630" y="420" width="36" height="160"/>
+  </g>
+  <g fill="#f7f1e4" opacity="0.18">
+    <rect x="520" y="150" width="70" height="40"/>
+    <rect x="620" y="180" width="40" height="28"/>
+    <rect x="1280" y="160" width="90" height="36"/>
+    <rect x="1100" y="210" width="50" height="24"/>
+  </g>
+  <rect x="70" y="150" width="90" height="120" rx="6" fill="#8c2f2f"/>
+  <rect x="1760" y="160" width="90" height="140" rx="6" fill="#1d4e89"/>
+  <text x="78" y="210" fill="#f7f1e4" font-family="Impact, sans-serif" font-size="18">CITY</text>
+  <text x="1768" y="230" fill="#f7f1e4" font-family="Impact, sans-serif" font-size="16">LIVE</text>
+</svg>

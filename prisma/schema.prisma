@@ -475,9 +475,57 @@ model VideoProject {
   updatedAt   DateTime     @updatedAt
   assets      VideoAsset[]
   jobs        VideoJob[]
+  tvShow      TvNewsShow?
 
   @@index([createdAt])
   @@index([status, updatedAt])
+}
+
+model TvNewsShow {
+  id                String        @id @default(cuid())
+  projectId         String        @unique
+  project           VideoProject  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  preset            String        @default("heartland-prime")
+  anchorName        String        @default("Arpit Meena")
+  topic             String        @default("")
+  timelineJson      String        @default("{}")
+  voiceKind         String        @default("auto")
+  voicePath         String?
+  avatarTier        String        @default("A")
+  riskScore         Int?
+  riskDetail        String?
+  riskBlocked       Boolean       @default(false)
+  progressScene     String?
+  outputLandscape   String?
+  outputShort       String?
+  outputThumbnail   String?
+  outputSrt         String?
+  notices           String        @default("[]")
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  assets            TvNewsAsset[]
+
+  @@index([createdAt])
+}
+
+model TvNewsAsset {
+  id             String     @id @default(cuid())
+  showId         String
+  show           TvNewsShow @relation(fields: [showId], references: [id], onDelete: Cascade)
+  role           String
+  provider       String
+  license        String
+  licenseUrl     String?
+  author         String?
+  sourceUrl      String?
+  attribution    String?
+  localPath      String
+  contentHash    String?
+  keywords       String     @default("")
+  requiresCredit Boolean    @default(false)
+  createdAt      DateTime   @default(now())
+
+  @@index([showId, role])
 }
 
 model VideoAsset {

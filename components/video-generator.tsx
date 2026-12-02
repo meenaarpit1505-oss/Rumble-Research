@@ -71,7 +71,7 @@ const QUICK_PROMPTS = [
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
-export function VideoGeneratorWorkspace() {
+export function VideoGeneratorWorkspace({ onOpenTvNews }: { onOpenTvNews?: () => void } = {}) {
   const [projects, setProjects] = useState<VideoProjectDTO[]>([]);
   const [project, setProject] = useState<VideoProjectDTO | null>(null);
   const [timeline, setTimeline] = useState<Timeline | null>(null);
@@ -115,9 +115,12 @@ export function VideoGeneratorWorkspace() {
         error?: string;
       };
       if (!res.ok) throw new Error(body.error || "Could not load video projects.");
-      setProjects(body.projects ?? []);
-      if (body.current) {
-        applyProject(body.current);
+      const explainers = (body.projects ?? []).filter((item) => item.status !== "tv-news");
+      setProjects(explainers);
+      const current =
+        body.current && body.current.status !== "tv-news" ? body.current : (explainers[0] ?? null);
+      if (current) {
+        applyProject(current);
       }
       setError(null);
     } catch (err) {
@@ -615,6 +618,11 @@ export function VideoGeneratorWorkspace() {
             </select>
           ) : null}
 
+          {onOpenTvNews ? (
+            <Button type="button" variant="outline" size="sm" onClick={onOpenTvNews}>
+              TV News Report
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="outline"

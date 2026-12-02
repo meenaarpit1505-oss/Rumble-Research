@@ -11,7 +11,15 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 async function findLocalFile(safeName: string): Promise<string | null> {
-  const dirs = Array.from(new Set([videoAssetsDir(), rendersDir(), path.resolve(process.cwd(), "public", "video-demo")]));
+  const dirs = Array.from(
+    new Set([
+      videoAssetsDir(),
+      path.join(videoAssetsDir(), "tv-cache"),
+      rendersDir(),
+      path.resolve(process.cwd(), "public", "video-demo"),
+      path.resolve(process.cwd(), "public", "tv-news"),
+    ]),
+  );
   for (const dir of dirs) {
     const root = path.resolve(dir);
     const candidate = path.resolve(root, safeName);

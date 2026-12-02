@@ -359,6 +359,20 @@ export async function runRenderStep(input: {
   if (activeProjectRenders.has(project.id)) {
     return project;
   }
+
+  const tvShow = await import("@/lib/tv-news/store")
+    .then((mod) => mod.getTvNewsShowByProject(project.id))
+    .catch(() => null);
+  if (tvShow) {
+    activeProjectRenders.add(project.id);
+    try {
+      const { renderTvNewsProject } = await import("@/lib/tv-news/pipeline");
+      return await renderTvNewsProject(project.id);
+    } finally {
+      activeProjectRenders.delete(project.id);
+    }
+  }
+
   activeProjectRenders.add(project.id);
 
   await upsertVideoJob({
