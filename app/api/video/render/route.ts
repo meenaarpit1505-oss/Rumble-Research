@@ -35,6 +35,16 @@ export async function POST(request: Request) {
 
     // Optional integration: send finished MP4 into the existing Rumble RenderJob / upload flow
     if (action === "send_to_renders") {
+      const { getTvNewsShowByProject } = await import("@/lib/tv-news/store");
+      const show = await getTvNewsShowByProject(projectId).catch(() => null);
+      if (show?.riskBlocked || (show?.riskScore !== null && show?.riskScore !== undefined && show.riskScore < 60)) {
+        return NextResponse.json(
+          {
+            error: `Upload blocked. Risk score is ${show?.riskScore ?? "unknown"} (need 60). ${show?.riskDetail ?? ""}`.trim(),
+          },
+          { status: 409 },
+        );
+      }
       const renderAsset = project.assets.find((a) => a.type === "render");
       const audioAsset = project.assets.find((a) => a.type === "audio");
       const bgAsset = project.assets.find((a) => a.type === "background");
