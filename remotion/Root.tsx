@@ -1,7 +1,9 @@
 import React from "react";
 import { Composition } from "remotion";
 import { defaultKenBurnsForIndex, type Timeline } from "../lib/video/timeline";
+import { directScript } from "../lib/tv-news/director";
 import { ExplainerVideo, type ExplainerVideoProps } from "./ExplainerVideo";
+import { HeartlandReport, type HeartlandReportProps } from "./HeartlandReport";
 
 const defaultTimeline: Timeline = {
   fps: 30,
@@ -56,6 +58,7 @@ const defaultTimeline: Timeline = {
 
 export const RemotionRoot: React.FC = () => {
   return (
+    <>
     <Composition
       id="ExplainerVideo"
       component={ExplainerVideo}
@@ -76,5 +79,26 @@ export const RemotionRoot: React.FC = () => {
         };
       }}
     />
+    <Composition
+      id="HeartlandReport"
+      component={HeartlandReport}
+      durationInFrames={300}
+      fps={30}
+      width={1920}
+      height={1080}
+      defaultProps={{
+        timeline: directScript("Good evening from Heartland Report. This is the desk.", { nowMs: 0 }),
+      }}
+      calculateMetadata={({ props }: { props: HeartlandReportProps }) => {
+        const tl = props?.timeline;
+        return {
+          durationInFrames: Math.max(30, tl?.durationInFrames || 300),
+          fps: tl?.fps || 30,
+          width: tl?.width || 1920,
+          height: tl?.height || 1080,
+        };
+      }}
+    />
+    </>
   );
 };
