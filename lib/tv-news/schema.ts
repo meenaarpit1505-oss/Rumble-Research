@@ -112,6 +112,9 @@ export const TvNewsShotSchema = z.object({
   visual: VisualAssetSchema.nullable().default(null),
   quote: QuoteCardSchema.nullable().default(null),
   data: DataCardSchema.nullable().default(null),
+  verified: z.boolean().default(true),
+  supportUrl: z.string().default(""),
+  supportSnippet: z.string().default(""),
   kenBurns: KenBurnsMotionSchema.default({
     zoomFrom: 1,
     zoomTo: 1.08,
@@ -137,7 +140,7 @@ export const TvNewsTimelineSchema = z
       .object({
         src: z.string().nullable().default(null),
         durationInFrames: z.number().int().min(0).default(0),
-        kind: z.enum(["kokoro", "edge-tts", "upload", "mock"]).default("mock"),
+        kind: z.enum(["kokoro", "edge-tts", "upload", "mock", "chatterbox", "openvoice", "elevenlabs"]).default("mock"),
       })
       .default({ src: null, durationInFrames: 0, kind: "mock" }),
     avatar: z
@@ -147,6 +150,8 @@ export const TvNewsTimelineSchema = z
         halfBodySrc: z.string().nullable().default(null),
         tier: z.enum(["A", "B"]).default("A"),
         transparent: z.boolean().default(false),
+        lipsyncSrc: z.string().nullable().default(null),
+        lipsyncProvider: z.enum(["none", "replicate", "sync", "gpu", "puppet"]).default("none"),
       })
       .default({
         src: null,
@@ -154,8 +159,12 @@ export const TvNewsTimelineSchema = z
         halfBodySrc: null,
         tier: "A",
         transparent: false,
+        lipsyncSrc: null,
+        lipsyncProvider: "none",
       }),
     captionsEnabled: z.boolean().default(true),
+    allowPaidLipsync: z.boolean().default(false),
+    neutralTone: z.boolean().default(false),
     clockEpochMs: z.number().int().default(0),
     shots: z.array(TvNewsShotSchema).min(1),
     words: z.array(WordTimingSchema).default([]),

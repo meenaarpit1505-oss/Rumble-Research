@@ -2,6 +2,8 @@ import { execFile } from "child_process";
 import { NextResponse } from "next/server";
 import { promisify } from "util";
 import { getConfig } from "@/lib/env";
+import { findChromeExecutable } from "@/lib/tv-news/remotion-layer";
+import { sessionStatus } from "@/lib/tv-news/rumble-upload";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,6 +38,15 @@ export async function GET() {
   if (gpu && !config.lipsyncUrl) {
     notices.push("A GPU is present, but MUSETALK_URL / LIPSYNC_URL is empty, so lip-sync stays on Tier A.");
   }
+  if (!config.replicateToken) notices.push("missing Replicate: set REPLICATE_API_TOKEN");
+  if (!config.syncApiKey) notices.push("missing Sync Labs: set SYNC_API_KEY");
+  if (!config.voiceCloneUrl) notices.push("missing voice clone: set VOICE_CLONE_URL (free local Chatterbox sidecar).");
+  if (!config.elevenLabsKey) notices.push("missing ElevenLabs: set ELEVENLABS_API_KEY");
+  const session = sessionStatus();
+  if (!session.ok) notices.push(session.notice);
+  if (!(await findChromeExecutable())) {
+    notices.push("missing Chromium: set REMOTION_CHROME_EXECUTABLE. ffmpeg graphics are used.");
+  }
   return NextResponse.json({
     pexels: Boolean(config.pexelsKey),
     pixabay: Boolean(config.pixabayKey),
@@ -44,6 +55,11 @@ export async function GET() {
     edgeTts: edge,
     gpu,
     lipsync: Boolean(config.lipsyncUrl),
+    replicate: Boolean(config.replicateToken),
+    sync: Boolean(config.syncApiKey),
+    voiceClone: Boolean(config.voiceCloneUrl),
+    elevenlabs: Boolean(config.elevenLabsKey),
+    rumbleSession: session.ok,
     notices,
   });
 }

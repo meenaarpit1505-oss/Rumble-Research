@@ -70,6 +70,10 @@ export type AppConfig = {
   llmModel: string;
   edgeTtsVoice: string;
   lipsyncUrl: string;
+  replicateToken: string;
+  syncApiKey: string;
+  lipsyncModel: string;
+  voiceCloneUrl: string;
 };
 
 export function getConfig(): AppConfig {
@@ -144,5 +148,9 @@ export function getConfig(): AppConfig {
       "",
     edgeTtsVoice: process.env.EDGE_TTS_VOICE?.trim() || "en-US-ChristopherNeural",
     lipsyncUrl: process.env.LIPSYNC_URL?.trim() || process.env.MUSETALK_URL?.trim() || "",
+    replicateToken: process.env.REPLICATE_API_TOKEN?.trim() ?? "",
+    syncApiKey: process.env.SYNC_API_KEY?.trim() ?? "",
+    lipsyncModel: process.env.LIPSYNC_REPLICATE_MODEL?.trim() || "bytedance/latentsync",
+    voiceCloneUrl: process.env.VOICE_CLONE_URL?.trim() ?? "",
   };
 }

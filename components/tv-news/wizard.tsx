@@ -31,9 +31,17 @@ type Show = {
     srtUrl: string | null;
   };
   jobs: Job[];
+  v2: {
+    claims: Array<{ kind: string; text: string; verified: boolean; url: string; snippet: string }>;
+    titles: Array<{ text: string; score: number; reasons: string[] }>;
+    thumbnailScores: Array<{ id: string; headline: string; score: number; reasons: string[] }>;
+    shorts: Array<{ path: string; title: string; description: string; tags: string[]; hook: string }>;
+    baked: string[];
+    schedule: { when?: string; ist?: string; et?: string; status?: string; rumbleUrl?: string } | null;
+  } | null;
 };
 
-const STEPS = ["Script", "Studio", "Avatar", "Timeline", "Render", "Downloads"];
+const STEPS = ["Topic", "Script", "Voice", "Studio & avatar", "Timeline", "Render", "Thumbnail & title", "Shorts", "Review & schedule"];
 
 function previewSrc(src: string | null | undefined): string {
   if (!src) return "/tv-news/anchor.svg";
@@ -55,6 +63,14 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [shotId, setShotId] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<Array<{ provider: string; downloadUrl: string; previewUrl: string; license: string; author: string; sourceUrl: string; attribution: string; requiresCredit: boolean; keywords: string; score: number; reasons: string[] }>>([]);
+  const [searchAgain, setSearchAgain] = useState("");
+  const [costNote, setCostNote] = useState<string | null>(null);
+  const [slot, setSlot] = useState<{ ist: string; et: string; utc: string; reason: string } | null>(null);
+  const [pickedTitle, setPickedTitle] = useState("");
+  const [pickedThumb, setPickedThumb] = useState(0);
+  const [scheduleNote, setScheduleNote] = useState<string | null>(null);
+  const [approved, setApproved] = useState(false);
 
   const loadCapabilities = useCallback(async () => {
     const res = await fetch("/api/video/tv-news/capabilities", { cache: "no-store" });
@@ -71,7 +87,7 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
   const rendering = renderJob?.status === "running";
 
   useEffect(() => {
-    if (!show?.id || step !== 4) return;
+    if (!show?.id || step !== 5) return;
     if (renderJob?.status === "done" || renderJob?.status === "failed") return;
     const timer = window.setInterval(async () => {
       const res = await fetch(`/api/video/tv-news/${show.id}`, { cache: "no-store" });
@@ -175,6 +191,52 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
     }
   }
 
+  async function oneClick() {
+    setBusy("topic");
+    setError(null);
+    try {
+      let current = show;
+      if (!current) {
+        const created = await fetch("/api/video/tv-news", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: topic.trim() || "Heartland Report",
+            topic,
+            script,
+            preset,
+            anchorName,
+            sources: sources.split(/\s+/).filter((item) => item.startsWith("http")),
+          }),
+        });
+        const createdBody = (await created.json()) as { show?: Show; error?: string };
+        if (!created.ok || !createdBody.show) throw new Error(createdBody.error || "Could not open a show.");
+        current = createdBody.show;
+        setShow(current);
+      }
+      const res = await fetch(`/api/video/tv-news/${current.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "topic-script",
+          topic,
+          sources: sources.split(/\s+/).filter((item) => item.startsWith("http")),
+          neutral: true,
+        }),
+      });
+      const body = (await res.json()) as { show?: Show; draft?: { script: string; notices: string[]; wordCount: number }; error?: string };
+      if (!res.ok || !body.show || !body.draft) throw new Error(body.error || "Topic to script failed.");
+      setShow(body.show);
+      setScript(body.draft.script);
+      setMessage(`${body.draft.wordCount} words. ${body.draft.notices.join(" ")}`);
+      setStep(1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Topic to script failed.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function savePreset() {
     if (!show) return;
     setBusy("preset");
@@ -187,7 +249,7 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
     if (!res.ok || !body.show) setError(body.error || "Could not apply the studio.");
     else {
       setShow(body.show);
-      setStep(2);
+      setStep(4);
     }
     setBusy(null);
   }
@@ -229,7 +291,7 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
     if (!show) return;
     setBusy("render");
     setError(null);
-    setStep(4);
+    setStep(5);
     const res = await fetch("/api/video/render", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -244,6 +306,86 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
     setBusy(null);
   }
 
+  async function loadCandidates(query?: string) {
+    const shot = show?.timeline.shots.find((item) => item.id === shotId) ?? show?.timeline.shots[3];
+    if (!show || !shot) return;
+    setBusy("broll");
+    const res = await fetch(`/api/video/tv-news/${show.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "broll-options", shotId: shot.id, query: query || searchAgain || shot.narration }),
+    });
+    const body = (await res.json()) as { match?: { hits: typeof candidates; notices: string[] }; error?: string };
+    if (!res.ok || !body.match) setError(body.error || "Could not score b-roll.");
+    else {
+      setCandidates(body.match.hits);
+      if (body.match.notices[0]) setMessage(body.match.notices[0]);
+    }
+    setBusy(null);
+  }
+
+  async function recordNarration() {
+    if (!show) return;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const rec = new MediaRecorder(stream);
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    };
+    const file = await new Promise<File>((resolve) => {
+      rec.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        resolve(new File([new Blob(chunks, { type: "audio/webm" })], "narration.webm", { type: "audio/webm" }));
+      };
+      rec.start();
+      window.setTimeout(() => rec.stop(), 15000);
+    });
+    await upload("voice", file);
+    setMessage("15 second take uploaded. The worker runs afftdn and loudnorm, then aligns words.");
+  }
+
+  async function approvePaid(allow: boolean) {
+    if (!show) return;
+    const res = await fetch(`/api/video/tv-news/${show.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "approve-paid", allowPaidLipsync: allow, script }),
+    });
+    const body = (await res.json()) as { show?: Show; lipsync?: { note: string }; voice?: { note: string }; error?: string };
+    if (!res.ok || !body.show) setError(body.error || "Could not save the approval.");
+    else {
+      setShow(body.show);
+      setCostNote(`${body.lipsync?.note || ""} ${body.voice?.note || ""}`.trim());
+    }
+  }
+
+  async function loadSlot() {
+    if (!show) return;
+    const res = await fetch(`/api/video/tv-news/${show.id}/schedule`, { cache: "no-store" });
+    const body = (await res.json()) as { slot?: { ist: string; et: string; utc: string; reason: string } };
+    if (body.slot) setSlot(body.slot);
+  }
+
+  async function scheduleUpload() {
+    if (!show) return;
+    setBusy("schedule");
+    const res = await fetch(`/api/video/tv-news/${show.id}/schedule`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        approved,
+        title: pickedTitle || show.title,
+        when: slot?.utc,
+        thumbnailIndex: pickedThumb,
+        includeShorts: true,
+      }),
+    });
+    const body = (await res.json()) as { error?: string; notice?: string; needsLogin?: boolean };
+    setScheduleNote(body.notice || body.error || "Queued.");
+    if (body.needsLogin) setError(body.error || "Log in to Rumble first.");
+    setBusy(null);
+  }
+
   const selected = useMemo(
     () => show?.timeline.shots.find((shot) => shot.id === shotId) ?? show?.timeline.shots[3] ?? null,
     [show, shotId],
@@ -251,7 +393,7 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
   const cutout = previewSrc(show?.timeline.avatar.cutoutSrc || show?.timeline.avatar.src);
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-[1440px] flex-col gap-5 px-4 py-6 md:px-6">
+    <main className="mx-auto flex min-h-screen w-full max-w-[1440px] flex-col gap-5 bg-[#071426] px-4 py-6 text-[#f7f1e4] md:px-6">
       <SiteNav />
       <header className="rounded-2xl border border-line bg-panel/90 p-5">
         <div className="mb-2 flex items-center gap-2 text-amber">
@@ -275,7 +417,7 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
               <button
                 type="button"
                 onClick={() => setStep(index)}
-                className={`rounded-full px-3 py-1 text-xs ${step === index ? "bg-lime text-bg" : "border border-line text-muted"}`}
+                className={`rounded-full px-3 py-1 text-xs ${step === index ? "bg-[#d4a24c] text-[#071426]" : "border border-[#d4a24c]/40 text-[#c9b89a]"}`}
               >
                 {index + 1}. {label}
               </button>
@@ -313,6 +455,10 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
               {busy === "assist" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               Script assist
             </Button>
+            <Button type="button" variant="outline" disabled={busy !== null} onClick={() => void oneClick()}>
+              {busy === "topic" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Topic to script
+            </Button>
             <Button type="button" disabled={busy !== null} onClick={() => void createOrUpdate("direct")}>
               {busy === "direct" || busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               Direct the show
@@ -322,6 +468,98 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
       ) : null}
 
       {step === 1 ? (
+        <section className="grid gap-3 rounded-2xl border border-[#d4a24c]/40 bg-[#0d1c33] p-5">
+          <h2 className="text-lg font-semibold">Script and source checks</h2>
+          <p className="text-sm text-[#c9b89a]">Quotes and numbers without a fetched snippet are marked UNVERIFIED and stay off the cards.</p>
+          <div className="max-h-48 overflow-auto rounded-xl border border-[#d4a24c]/30 bg-[#071426] p-3 text-sm leading-6">
+            {script.split(/(UNVERIFIED)/g).map((part, index) =>
+              part === "UNVERIFIED" ? (
+                <span key={index} className="font-semibold text-rose">
+                  UNVERIFIED
+                </span>
+              ) : (
+                <span key={index}>{part}</span>
+              ),
+            )}
+          </div>
+          <ul className="grid gap-2 text-sm">
+            {(show?.v2?.claims ?? []).map((claim) => (
+              <li key={`${claim.kind}-${claim.text}`} className={claim.verified ? "text-[#c9b89a]" : "text-rose"}>
+                {claim.verified ? "Sourced" : "UNVERIFIED"} {claim.kind}: {claim.text}
+                {claim.snippet ? ` — “${claim.snippet}”` : ""} {claim.url}
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={busy !== null} onClick={() => void createOrUpdate("direct")}>
+              Direct this script
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setStep(2)}>
+              Voice
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
+      {step === 2 ? (
+        <section className="grid gap-3 rounded-2xl border border-[#d4a24c]/40 bg-[#0d1c33] p-5">
+          <h2 className="text-lg font-semibold">Voice</h2>
+          <p className="text-sm text-[#c9b89a]">
+            Chatterbox is the free commercial-use default. A sample lives on the Voice page and is not stored in git. ElevenLabs spends credits only when you preview or render with that provider.
+          </p>
+          <label className="text-sm">
+            Provider
+            <select
+              className="mt-1 w-full rounded-xl border border-[#d4a24c]/30 bg-[#071426] px-3 py-2"
+              value={show?.voiceKind || "chatterbox"}
+              onChange={(event) => {
+                if (!show) return;
+                void fetch(`/api/video/tv-news/${show.id}`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "save", voiceKind: event.target.value }),
+                })
+                  .then((res) => res.json())
+                  .then((body: { show?: Show }) => {
+                    if (body.show) setShow(body.show);
+                  });
+              }}
+            >
+              <option value="chatterbox">Chatterbox</option>
+              <option value="openvoice">OpenVoice V2</option>
+              <option value="elevenlabs">ElevenLabs</option>
+              <option value="upload">My recording</option>
+              <option value="kokoro">Kokoro</option>
+              <option value="edge-tts">edge-tts</option>
+            </select>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => void recordNarration()}>
+              Record 15 seconds
+            </Button>
+            <label className="text-sm">
+              Upload narration
+              <input
+                className="mt-1 block"
+                type="file"
+                accept="audio/mpeg,audio/wav,audio/mp4,audio/webm"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void upload("voice", file);
+                }}
+              />
+            </label>
+            <a className="self-center text-sm text-[#d4a24c]" href="/voice">
+              Voice profile
+            </a>
+          </div>
+          <Button type="button" onClick={() => setStep(3)}>
+            Studio and avatar
+          </Button>
+        </section>
+      ) : null}
+
+      {step === 3 ? (
         <section className="grid gap-3 md:grid-cols-3">
           {STUDIO_PRESETS.map((id) => {
             const brand = BRANDS[id];
@@ -348,7 +586,7 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
         </section>
       ) : null}
 
-      {step === 2 ? (
+      {step === 3 ? (
         <section className="grid gap-4 rounded-2xl border border-line bg-panel p-5 md:grid-cols-[280px_1fr]">
           <div role="img" aria-label="Anchor cutout preview" className="h-72 w-full rounded-xl bg-bg bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url("${cutout}")` }} />
           <div className="space-y-3 text-sm">
@@ -370,12 +608,24 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
                 if (file) void upload("voice", file);
               }}
             />
-            <Button type="button" onClick={() => setStep(3)}>Review the timeline</Button>
+            <p className="text-sm text-[#c9b89a]">
+              Hosted lip-sync is an estimate until you approve it. With no key and no NVIDIA GPU the CPU puppet plays inside the anchor window, with the desk in front.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => void approvePaid(false)}>
+                Show cost, keep the puppet
+              </Button>
+              <Button type="button" onClick={() => void approvePaid(true)}>
+                Approve paid lip-sync
+              </Button>
+            </div>
+            {costNote ? <p className="text-sm text-[#d4a24c]">{costNote}</p> : null}
+            <Button type="button" onClick={() => setStep(4)}>Review the timeline</Button>
           </div>
         </section>
       ) : null}
 
-      {step === 3 && show ? (
+      {step === 4 && show ? (
         <section className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="max-h-[70vh] space-y-2 overflow-auto rounded-2xl border border-line bg-panel p-3">
             {show.timeline.shots.map((shot, index) => (
@@ -441,6 +691,32 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
               <Button type="button" variant="outline" onClick={() => void patchShot({ action: "broll", shotId: selected.id, query: selected.keywords })}>
                 Find a still
               </Button>
+              <Button type="button" variant="outline" onClick={() => void loadCandidates()}>
+                Top 6 matches
+              </Button>
+              <label className="text-xs text-muted">
+                Search again with
+                <input value={searchAgain} onChange={(event) => setSearchAgain(event.target.value)} className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2" />
+              </label>
+              <div className="grid gap-2">
+                {candidates.map((hit) => (
+                  <button
+                    key={hit.downloadUrl}
+                    type="button"
+                    className="rounded-xl border border-line px-3 py-2 text-left text-xs"
+                    onClick={() =>
+                      void patchShot({
+                        action: "broll",
+                        shotId: selected.id,
+                        query: hit.keywords,
+                        candidate: hit,
+                      })
+                    }
+                  >
+                    Swap · {hit.score} · {hit.provider} · {hit.license} · {hit.author}
+                  </button>
+                ))}
+              </div>
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
@@ -460,7 +736,7 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
         </section>
       ) : null}
 
-      {step === 4 && show ? (
+      {step === 5 && show ? (
         <section className="rounded-2xl border border-line bg-panel p-5">
           <p className="text-sm text-muted">{renderJob?.note || "Waiting for the worker."}</p>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-bg">
@@ -469,7 +745,7 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
           <p className="mt-2 text-xs text-muted">{renderJob?.progress ?? 0}%</p>
           {renderJob?.error ? <p className="mt-2 text-sm text-rose">{renderJob.error}</p> : null}
           {renderJob?.status === "done" ? (
-            <Button type="button" className="mt-4" onClick={() => setStep(5)}>Open downloads</Button>
+            <Button type="button" className="mt-4" onClick={() => setStep(6)}>Thumbnail and title</Button>
           ) : (
             <Button type="button" className="mt-4" disabled={busy !== null} onClick={() => void renderShow()}>
               {rendering ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -479,7 +755,67 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
         </section>
       ) : null}
 
-      {step === 5 && show ? (
+      {step === 6 && show ? (
+        <section className="grid gap-3 rounded-2xl border border-[#d4a24c]/40 bg-[#0d1c33] p-5">
+          <h2 className="text-lg font-semibold">Thumbnail and title</h2>
+          <p className="text-sm text-[#c9b89a]">Scores are explained here. All three thumbnails stay on disk so you can swap later.</p>
+          <div className="grid gap-3 md:grid-cols-3">
+            {(show.v2?.thumbnailScores ?? []).map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setPickedThumb(index)}
+                className={`rounded-xl border p-3 text-left ${pickedThumb === index ? "border-[#d4a24c]" : "border-line"}`}
+              >
+                <p className="font-semibold">{item.headline}</p>
+                <p className="text-sm text-[#d4a24c]">{item.score}</p>
+                <ul className="mt-2 text-xs text-[#c9b89a]">
+                  {item.reasons.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-2">
+            {(show.v2?.titles ?? []).map((item) => (
+              <button
+                key={item.text}
+                type="button"
+                onClick={() => setPickedTitle(item.text)}
+                className={`rounded-xl border px-3 py-2 text-left text-sm ${pickedTitle === item.text ? "border-[#d4a24c]" : "border-line"}`}
+              >
+                {item.score} · {item.text}
+                <span className="mt-1 block text-xs text-[#c9b89a]">{item.reasons.join(" ")}</span>
+              </button>
+            ))}
+          </div>
+          <Button type="button" onClick={() => setStep(7)}>
+            Shorts
+          </Button>
+        </section>
+      ) : null}
+
+      {step === 7 && show ? (
+        <section className="grid gap-3 rounded-2xl border border-[#d4a24c]/40 bg-[#0d1c33] p-5">
+          <h2 className="text-lg font-semibold">Shorts</h2>
+          <p className="text-sm text-[#c9b89a]">Three 30 to 60 second cuts when the long video is long enough. Each one has a title, description, and tags.</p>
+          {(show.v2?.shorts ?? []).length === 0 ? <p className="text-sm">Render the show to package the shorts.</p> : null}
+          {(show.v2?.shorts ?? []).map((short) => (
+            <article key={short.path} className="rounded-xl border border-line p-3 text-sm">
+              <p className="font-semibold">{short.title}</p>
+              <p className="text-[#c9b89a]">{short.hook}</p>
+              <p className="mt-1">{short.description}</p>
+              <p className="mt-1 text-xs text-[#d4a24c]">{short.tags.join(", ")}</p>
+            </article>
+          ))}
+          <Button type="button" onClick={() => setStep(8)}>
+            Review and schedule
+          </Button>
+        </section>
+      ) : null}
+
+      {step === 8 && show ? (
         <section className="grid gap-4">
           <div className="overflow-hidden rounded-2xl border border-line bg-black">
             <Player
@@ -500,8 +836,38 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
             {show.outputs.srtUrl ? <a className="text-lime" href={show.outputs.srtUrl}>SRT</a> : null}
           </div>
           <p className="text-sm">
-            Risk score: {show.riskScore ?? "not scored yet"}. {show.riskBlocked ? "Upload is blocked until the score is 60 or higher." : "Upload is allowed."} {show.riskDetail}
+            Risk score: {show.riskScore ?? "not scored yet"}. {show.riskBlocked ? "Upload is blocked until the score is 60 or higher." : "The score clears the gate."} {show.riskDetail}
           </p>
+          <p className="text-sm text-[#c9b89a]">Baked into the file: {(show.v2?.baked ?? []).join(", ") || "render to see captions, data cards, and transitions."}</p>
+          <div className="rounded-2xl border border-[#d4a24c]/40 bg-[#0d1c33] p-4">
+            <h2 className="text-lg font-semibold">Review and schedule</h2>
+            <p className="mt-1 text-sm">{pickedTitle || show.title}</p>
+            <p className="mt-2 text-sm text-[#c9b89a]">{slot ? `${slot.ist} · ${slot.et}. ${slot.reason}` : "Load the suggested time. The default is Tuesday to Thursday at 8:30 PM IST."}</p>
+            <label className="mt-3 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={approved} onChange={(event) => setApproved(event.target.checked)} />
+              Approve and schedule
+            </label>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => void loadSlot()}>
+                Best time
+              </Button>
+              <Button type="button" disabled={!approved || busy !== null} onClick={() => void scheduleUpload()}>
+                Queue the upload
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  void fetch("/api/video/tv-news/rumble-login", { method: "POST" })
+                    .then((res) => res.json())
+                    .then((body: { notice?: string }) => setScheduleNote(body.notice || "Login started."));
+                }}
+              >
+                Log in to Rumble
+              </Button>
+            </div>
+            {scheduleNote ? <p className="mt-2 text-sm">{scheduleNote}</p> : null}
+          </div>
         </section>
       ) : null}
     </main>

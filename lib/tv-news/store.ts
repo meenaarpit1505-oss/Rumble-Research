@@ -9,6 +9,7 @@ import { ANCHOR_NAME, isStudioPreset, type StudioPresetId } from "@/lib/tv-news/
 import { directScript, type SourceNote } from "@/lib/tv-news/director";
 import { parseTvNewsTimeline, safeParseTvNewsTimeline, type TvNewsTimeline } from "@/lib/tv-news/schema";
 import { createVideoProject, getVideoProject, type VideoJobDTO } from "@/lib/video/store";
+import { readV2, type V2Record } from "@/lib/tv-news/v2-store";
 
 export type TvNewsAssetDTO = {
   id: string;
@@ -57,6 +58,7 @@ export type TvNewsShowDTO = {
   };
   assets: TvNewsAssetDTO[];
   jobs: VideoJobDTO[];
+  v2: V2Record | null;
   status: string;
   createdAt: string;
   updatedAt: string;
@@ -202,6 +204,7 @@ async function toDto(row: ShowRow): Promise<TvNewsShowDTO> {
       createdAt: asIso(asset.createdAt),
     })),
     jobs: project?.jobs ?? [],
+    v2: await readV2(row.id),
     status: project?.status || "tv-news",
     createdAt: asIso(row.createdAt),
     updatedAt: asIso(row.updatedAt),
