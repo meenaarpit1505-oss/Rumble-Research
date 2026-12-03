@@ -1,11 +1,13 @@
 import { existsSync } from "fs";
-import { mkdir } from "fs/promises";
+import { mkdir, readFile } from "fs/promises";
 import path from "path";
 import { getConfig } from "@/lib/env";
 import { videoAssetsDir } from "@/lib/storage";
-import { prepareAnchor } from "@/lib/tv-news/avatar";
+import { prepareAnchor, loudnessFromWav } from "@/lib/tv-news/avatar";
+import { ensureAnimeReference, loadChannelAvatarStyle } from "@/lib/tv-news/avatar-style";
 import { downloadBroll, searchBroll, writeGeneratedPlate } from "@/lib/tv-news/broll";
 import { spokenText } from "@/lib/tv-news/director";
+import { alignCuesToWords, cuesForShots } from "@/lib/tv-news/emphasis";
 import { assertTrackedAsset } from "@/lib/tv-news/license";
 import { renderTvNewsFiles } from "@/lib/tv-news/render-ffmpeg";
 import { assessShowRisk } from "@/lib/tv-news/risk-gate";
@@ -15,8 +17,11 @@ import {
   saveTvNewsShow,
   type TvNewsShowDTO,
 } from "@/lib/tv-news/store";
-import { isCardShot, type VisualAsset } from "@/lib/tv-news/schema";
+import { isCardShot, parseTvNewsTimeline, type VisualAsset } from "@/lib/tv-news/schema";
 import { estimateLipSyncCost, nvidiaPresent, renderGpuLipSync, renderHostedLipSync, selectLipSyncProvider } from "@/lib/tv-news/lipsync";
+import { estimateAnimatorCost, renderTalkingUpperBody, selectAnimatorProvider } from "@/lib/tv-news/animator";
+import { blinkFrames as blinkSchedule } from "@/lib/tv-news/motion";
+import { nodFrameIndexes, readPcm16Mono, analyzeProsody } from "@/lib/tv-news/prosody";
 import { synthesizeNarration } from "@/lib/tv-news/voice-provider";
 import { writeV2 } from "@/lib/tv-news/v2-store";
 import { addVideoAsset, getVideoProject, updateVideoProject, upsertVideoJob, type VideoProjectDTO } from "@/lib/video/store";
@@ -45,34 +50,17 @@ export async function renderTvNewsProject(projectId: string): Promise<VideoProje
     const config = getConfig();
     const gpu = await nvidiaPresent();
     const seconds = withStills.timeline.durationInFrames / Math.max(1, withStills.timeline.fps);
-    const lipsyncChoice = selectLipSyncProvider({
-      allowPaid: withStills.timeline.allowPaidLipsync,
-      replicateKey: config.replicateToken,
-      syncKey: config.syncApiKey,
-      gpu,
-      sidecarUrl: config.lipsyncUrl,
-    });
-    const hostedEstimate = estimateLipSyncCost(config.replicateToken ? "replicate" : config.syncApiKey ? "sync" : lipsyncChoice.provider, seconds);
-    notices.push(hostedEstimate.usd > 0 ? `${hostedEstimate.note} About $${hostedEstimate.usd.toFixed(2)} for this video.` : lipsyncChoice.notice);
-    let lipsyncSrc: string | null = withStills.timeline.avatar.lipsyncSrc;
-    let lipsyncProvider = lipsyncChoice.provider;
-    if ((lipsyncChoice.provider === "replicate" || lipsyncChoice.provider === "sync") && voice?.path && anchor.halfBodyPath) {
-      const hosted = await renderHostedLipSync({
-        provider: lipsyncChoice.provider,
-        avatarPath: anchor.halfBodyPath,
-        audioPath: voice.path,
-        durationSeconds: seconds,
-      });
-      notices.push(hosted.notice);
-      lipsyncSrc = hosted.path;
-      if (!hosted.path) lipsyncProvider = "puppet";
-    } else if (lipsyncChoice.provider === "gpu" && voice?.path && anchor.halfBodyPath) {
-      const dest = path.join(videoAssetsDir(), "tv-cache", `gpu-${show.id}.mp4`);
-      await mkdir(path.dirname(dest), { recursive: true });
-      const gpuResult = await renderGpuLipSync(anchor.halfBodyPath, voice.path, dest);
-      notices.push(gpuResult.notice);
-      lipsyncSrc = gpuResult.path;
-      if (!gpuResult.path) lipsyncProvider = "puppet";
+    const profile = await loadChannelAvatarStyle();
+    const style = withStills.timeline.avatar.style || profile.style;
+    let stillPath = anchor.halfBodyPath;
+    if (style === "anime") {
+      const anime = await ensureAnimeReference(anchor.halfBodyPath).catch(() => null);
+      if (anime) {
+        stillPath = anime;
+        notices.push("Anime plate reused from the cached reference for this photo.");
+      } else {
+        notices.push("Anime reference could not be built. The realistic cutout is used.");
+      }
     }
     const leadFrames = (() => {
       let frames = 0;
@@ -90,9 +78,117 @@ export async function renderTvNewsProject(projectId: string): Promise<VideoProje
             endFrame: word.endFrame + leadFrames,
           }))
         : withStills.timeline.words;
-    const timeline = {
+    const cues = alignCuesToWords(cuesForShots(withStills.timeline.shots, withStills.timeline.fps), words);
+    const blinks = blinkSchedule(withStills.timeline.durationInFrames, withStills.timeline.fps);
+    let loudness = withStills.timeline.loudness;
+    let nodFrames: number[] = cues.filter((cue) => cue.kind === "stress").map((cue) => cue.startFrame);
+    if (voice?.path && existsSync(voice.path)) {
+      loudness = await loudnessFromWav(voice.path, withStills.timeline.fps);
+      const pcm = readPcm16Mono(await readFile(voice.path));
+      if (pcm) {
+        const prosody = analyzeProsody(pcm.samples, pcm.sampleRate, withStills.timeline.fps);
+        nodFrames = nodFrameIndexes(prosody, nodFrames);
+      }
+    }
+    const animatorChoice = selectAnimatorProvider({
+      requested: withStills.timeline.animatorRequest,
+      allowPaid: withStills.timeline.allowPaidAnimator,
+      replicateKey: config.replicateToken,
+      falKey: config.falKey,
+      gpu,
+      sidecarUrl: config.avatarAnimatorUrl,
+    });
+    const animatorEstimate = estimateAnimatorCost({
+      provider: animatorChoice.provider,
+      seconds,
+      model: animatorChoice.model,
+    });
+    notices.push(`${animatorEstimate.note} About $${animatorEstimate.usd.toFixed(2)} for this video.`);
+    const animated = await renderTalkingUpperBody({
+      stillPath,
+      audioPath: voice?.path ?? null,
+      shots: withStills.timeline.shots,
+      fps: withStills.timeline.fps,
+      style: style === "anime" ? "anime" : "realistic",
+      cues,
+      blinkFrames: blinks,
+      nodFrames,
+      requested: withStills.timeline.animatorRequest,
+      allowPaid: withStills.timeline.allowPaidAnimator,
+    });
+    notices.push(animated.notice);
+    if (animated.qa && !animated.qa.passed && process.env.TV_NEWS_CI !== "1") {
+      const failed = parseTvNewsTimeline({
+        ...withStills.timeline,
+        words,
+        loudness,
+        blinkFrames: blinks,
+        cues,
+        motionQa: animated.qa,
+        avatar: {
+          ...withStills.timeline.avatar,
+          style,
+          cutoutSrc: anchor.cutoutPath,
+          halfBodySrc: anchor.halfBodyPath,
+          animeRefSrc: style === "anime" ? stillPath : withStills.timeline.avatar.animeRefSrc,
+          animatorSrc: animated.path,
+          animatorProvider: animated.provider,
+        },
+      });
+      await saveTvNewsShow(show.id, { timeline: failed, notices });
+      throw new Error(animated.qa.report);
+    }
+    if (!animated.path && process.env.TV_NEWS_CI !== "1") {
+      throw new Error(animated.notice || "The anchor clip was not created.");
+    }
+    let lipsyncSrc: string | null = null;
+    let lipsyncProvider: "none" | "replicate" | "sync" | "gpu" | "puppet" = "none";
+    if (withStills.timeline.latentsyncPost) {
+      const lipsyncChoice = selectLipSyncProvider({
+        allowPaid: withStills.timeline.allowPaidLipsync,
+        replicateKey: config.replicateToken,
+        syncKey: config.syncApiKey,
+        gpu,
+        sidecarUrl: config.lipsyncUrl,
+      });
+      const hostedEstimate = estimateLipSyncCost(
+        config.replicateToken ? "replicate" : config.syncApiKey ? "sync" : lipsyncChoice.provider,
+        seconds,
+      );
+      notices.push(
+        hostedEstimate.usd > 0
+          ? `LatentSync post-pass. ${hostedEstimate.note} About $${hostedEstimate.usd.toFixed(2)} for this video.`
+          : `LatentSync post-pass. ${lipsyncChoice.notice}`,
+      );
+      if ((lipsyncChoice.provider === "replicate" || lipsyncChoice.provider === "sync") && voice?.path && (animated.path || stillPath)) {
+        const hosted = await renderHostedLipSync({
+          provider: lipsyncChoice.provider,
+          avatarPath: animated.path || stillPath,
+          audioPath: voice.path,
+          durationSeconds: seconds,
+        });
+        notices.push(hosted.notice);
+        lipsyncSrc = hosted.path;
+        lipsyncProvider = hosted.path ? lipsyncChoice.provider : "puppet";
+      } else if (lipsyncChoice.provider === "gpu" && voice?.path) {
+        const dest = path.join(videoAssetsDir(), "tv-cache", `gpu-${show.id}.mp4`);
+        await mkdir(path.dirname(dest), { recursive: true });
+        const gpuResult = await renderGpuLipSync(animated.path || stillPath, voice.path, dest);
+        notices.push(gpuResult.notice);
+        lipsyncSrc = gpuResult.path;
+        lipsyncProvider = gpuResult.path ? "gpu" : "puppet";
+      }
+    } else {
+      notices.push("LatentSync post-pass is off.");
+    }
+    const playable = lipsyncSrc || animated.path;
+    const timeline = parseTvNewsTimeline({
       ...withStills.timeline,
       words,
+      loudness,
+      blinkFrames: blinks,
+      cues,
+      motionQa: animated.qa,
       avatar: {
         ...withStills.timeline.avatar,
         src: withStills.timeline.avatar.src,
@@ -100,6 +196,10 @@ export async function renderTvNewsProject(projectId: string): Promise<VideoProje
         halfBodySrc: anchor.halfBodyPath,
         tier: anchor.tier,
         transparent: anchor.transparent,
+        style,
+        animeRefSrc: style === "anime" ? stillPath : withStills.timeline.avatar.animeRefSrc,
+        animatorSrc: playable,
+        animatorProvider: animated.provider,
         lipsyncSrc,
         lipsyncProvider,
       },
@@ -110,7 +210,7 @@ export async function renderTvNewsProject(projectId: string): Promise<VideoProje
             kind: voice.kind,
           }
         : withStills.timeline.audio,
-    };
+    });
     await saveTvNewsShow(show.id, {
       timeline,
       avatarTier: anchor.tier,

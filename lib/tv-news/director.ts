@@ -1,5 +1,7 @@
 import { ANCHOR_STRAP, brandFor, type StudioPresetId } from "@/lib/tv-news/brand";
+import { cuesForShots, injectEmphasis, stripCueTags, taggedTokens } from "@/lib/tv-news/emphasis";
 import { captionsClearOfGraphics } from "@/lib/tv-news/layout";
+import { blinkFrames as blinkSchedule } from "@/lib/tv-news/motion";
 import {
   isAnchorShot,
   isCardShot,
@@ -51,7 +53,7 @@ export type DirectOptions = {
 type FactKind = "quote" | "data" | "document" | "place" | "person" | "picture";
 
 export function wordsOf(text: string): string[] {
-  return text
+  return stripCueTags(text)
     .replace(/\s+/g, " ")
     .trim()
     .split(" ")
@@ -149,7 +151,7 @@ function framesForText(text: string, fps: number): number {
 }
 
 function chunkWords(text: string): string[] {
-  const words = wordsOf(text);
+  const words = taggedTokens(text);
   const maxWords = Math.max(8, Math.floor(TARGET_SECONDS * WORDS_PER_SECOND));
   if (words.length <= maxWords) return [text.trim()];
   const chunks: string[] = [];
@@ -273,6 +275,7 @@ function tagFor(type: ShotType, index: number): NewsTag | null {
 }
 
 export function directScript(script: string, options: DirectOptions = {}): TvNewsTimeline {
+  script = injectEmphasis(script);
   const fps = options.fps ?? FPS;
   const preset = options.preset ?? "heartland-prime";
   const anchorName = options.anchorName?.trim() || "Arpit Meena";
@@ -364,7 +367,7 @@ export function directScript(script: string, options: DirectOptions = {}): TvNew
         push(makeAnchor(chunks[0], true));
         const rest = chunks.slice(1);
         if (rest.length === 0 && kind !== "picture" && wordsOf(chunks[0]).length >= 10) {
-          const words = wordsOf(chunks[0]);
+          const words = taggedTokens(chunks[0]);
           const mid = Math.ceil(words.length / 2);
           const anchor = body[body.length - 1];
           anchor.narration = words.slice(0, mid).join(" ");
@@ -474,7 +477,8 @@ export function directScript(script: string, options: DirectOptions = {}): TvNew
     shots,
     words: assignNarrationWords(shots, fps),
     loudness: [],
-    blinkFrames: [],
+    blinkFrames: blinkSchedule(durationInFrames, fps),
+    cues: cuesForShots(shots, fps),
     sources: dedupeSources(urls),
   });
 }
@@ -621,7 +625,7 @@ export function assignNarrationWords(shots: TvNewsShot[], fps: number): WordTimi
 
 export function spokenText(timeline: TvNewsTimeline): string {
   return timeline.shots
-    .map((shot) => shot.narration.trim())
+    .map((shot) => stripCueTags(shot.narration))
     .filter(Boolean)
     .join(" ");
 }

@@ -38,6 +38,18 @@ export const CARD_SHOTS = new Set<ShotType>([
 export const MAX_SHOT_SECONDS = 8;
 export const MIN_SHOT_SECONDS = 3;
 
+export const AVATAR_STYLES = ["realistic", "anime"] as const;
+export type AvatarStyle = (typeof AVATAR_STYLES)[number];
+
+export const ANIMATOR_PROVIDERS = ["none", "replicate", "fal", "local", "puppet"] as const;
+export type AnimatorProvider = (typeof ANIMATOR_PROVIDERS)[number];
+
+export const ANIMATOR_REQUESTS = ["auto", "replicate", "fal", "local", "puppet"] as const;
+export type AnimatorRequest = (typeof ANIMATOR_REQUESTS)[number];
+
+export const CUE_KINDS = ["stress", "point", "brows", "pause", "smile"] as const;
+export type MotionCueKind = (typeof CUE_KINDS)[number];
+
 export function isAnchorShot(type: ShotType): type is AnchorShotType {
   return (ANCHOR_SHOTS as readonly string[]).includes(type);
 }
@@ -125,6 +137,32 @@ export const TvNewsShotSchema = z.object({
 
 export type TvNewsShot = z.infer<typeof TvNewsShotSchema>;
 
+export const MotionCueSchema = z.object({
+  kind: z.enum(CUE_KINDS),
+  startFrame: z.number().int().min(0),
+  endFrame: z.number().int().min(0),
+  word: z.string().default(""),
+  shotId: z.string().default(""),
+});
+
+export type MotionCue = z.infer<typeof MotionCueSchema>;
+
+export const MotionQaWindowSchema = z.object({
+  startSeconds: z.number(),
+  endSeconds: z.number(),
+  shotId: z.string().default(""),
+  reason: z.enum(["ok", "frozen", "looping", "unblinking"]),
+  detail: z.string().default(""),
+});
+
+export const MotionQaSchema = z.object({
+  passed: z.boolean(),
+  report: z.string().default(""),
+  windows: z.array(MotionQaWindowSchema).default([]),
+});
+
+export type MotionQaReport = z.infer<typeof MotionQaSchema>;
+
 export const TvNewsTimelineSchema = z
   .object({
     format: z.literal("tv-news"),
@@ -152,6 +190,10 @@ export const TvNewsTimelineSchema = z
         transparent: z.boolean().default(false),
         lipsyncSrc: z.string().nullable().default(null),
         lipsyncProvider: z.enum(["none", "replicate", "sync", "gpu", "puppet"]).default("none"),
+        style: z.enum(AVATAR_STYLES).default("realistic"),
+        animatorSrc: z.string().nullable().default(null),
+        animatorProvider: z.enum(ANIMATOR_PROVIDERS).default("none"),
+        animeRefSrc: z.string().nullable().default(null),
       })
       .default({
         src: null,
@@ -161,9 +203,18 @@ export const TvNewsTimelineSchema = z
         transparent: false,
         lipsyncSrc: null,
         lipsyncProvider: "none",
+        style: "realistic",
+        animatorSrc: null,
+        animatorProvider: "none",
+        animeRefSrc: null,
       }),
     captionsEnabled: z.boolean().default(true),
     allowPaidLipsync: z.boolean().default(false),
+    allowPaidAnimator: z.boolean().default(false),
+    latentsyncPost: z.boolean().default(false),
+    animatorRequest: z.enum(ANIMATOR_REQUESTS).default("auto"),
+    cues: z.array(MotionCueSchema).default([]),
+    motionQa: MotionQaSchema.nullable().default(null),
     neutralTone: z.boolean().default(false),
     clockEpochMs: z.number().int().default(0),
     shots: z.array(TvNewsShotSchema).min(1),

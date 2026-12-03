@@ -1,6 +1,6 @@
 # Heartland Report video generator v2
 
-Read [tv-news-mode.md](./tv-news-mode.md) first. This file only adds the v2 desk. The v1 template, schema version, and tests stay in place.
+Read [tv-news-mode.md](./tv-news-mode.md) first. This file only adds the v2 desk. The v1 template, schema version, and tests stay in place. Live-anchor motion is in [avatar-motion-v3.md](./avatar-motion-v3.md).
 
 Branch: `feat/tv-news-v2`, opened into `feat/tv-news-mode`.
 
@@ -12,7 +12,7 @@ Branch: `feat/tv-news-v2`, opened into `feat/tv-news-mode`.
 - Camera moves use a smoothstep, not a linear zoom.
 - Paid lip-sync and ElevenLabs are estimated in the UI and are not called until you approve them. `allowPaidLipsync` defaults to false.
 - Sync Labs needs a public file URL. This desk does not upload your avatar to a public bucket. If that URL is missing, the CPU puppet is used.
-- The CPU puppet is five mouth shapes, blinks, a breath bob, and an eyebrow lift. It is skipped when `TV_NEWS_CI=1` or `TV_NEWS_PUPPET=0` so the sample render stays short. A normal render plays that clip inside the anchor window, with the desk still in front.
+- The CPU puppet is the last-resort talking head. Avatar motion v3 adds nods, a shoulder shift, brow lifts, and a point on top of the mouth shapes and blinks. The full provider order, licenses, and QA rules are in [avatar-motion-v3.md](./avatar-motion-v3.md). It is skipped when `TV_NEWS_CI=1` or `TV_NEWS_PUPPET=0` so the sample render stays short. A normal render plays that clip inside the anchor window, with the desk still in front.
 - A claim that is not in fetched source text stays in the script with the word UNVERIFIED, in red in the editor, and cannot become a quote card or a data card. The script is not padded with invented sentences to reach 900 words.
 - B-roll score is token overlap, orientation, resolution, and license. CLIP is not bundled. YouTube, Rumble, and TV-network hosts score zero. This desk does not generate a realistic picture of a real person. A Commons portrait is used only when the license allows it.
 - Extra titles, thumbnail scores, shorts metadata, claims, and the upload queue live in `storage` JSON. The Prisma tables for the landscape file, the first short, the first thumbnail, and the SRT are unchanged.

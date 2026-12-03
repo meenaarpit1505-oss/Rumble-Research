@@ -6,6 +6,7 @@ import { assistScript } from "@/lib/tv-news/script-assist";
 import { matchBroll } from "@/lib/tv-news/broll-match";
 import { draftFromTopic } from "@/lib/tv-news/grounding";
 import { estimateLipSyncCost } from "@/lib/tv-news/lipsync";
+import { estimateAnimatorCost, selectAnimatorProvider } from "@/lib/tv-news/animator";
 import { downloadBroll, searchBroll, writeGeneratedPlate } from "@/lib/tv-news/broll";
 import { writeV2 } from "@/lib/tv-news/v2-store";
 import { estimateVoiceCost } from "@/lib/tv-news/voice-provider";
@@ -13,6 +14,9 @@ import { SHOT_TYPES, parseTvNewsTimeline, type VisualAsset } from "@/lib/tv-news
 import { assertTrackedAsset } from "@/lib/tv-news/license";
 import { addTvNewsAsset, getTvNewsShow, saveTvNewsShow } from "@/lib/tv-news/store";
 import { updateVideoProject } from "@/lib/video/store";
+import { injectEmphasis } from "@/lib/tv-news/emphasis";
+import { loadChannelAvatarStyle, saveChannelAvatarStyle } from "@/lib/tv-news/avatar-style";
+import { getConfig } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,6 +30,10 @@ const PatchSchema = z.object({
   voiceKind: z.enum(["auto", "kokoro", "edge-tts", "upload", "chatterbox", "openvoice", "elevenlabs"]).optional(),
   neutral: z.boolean().optional(),
   allowPaidLipsync: z.boolean().optional(),
+  allowPaidAnimator: z.boolean().optional(),
+  latentsyncPost: z.boolean().optional(),
+  style: z.enum(["realistic", "anime"]).optional(),
+  animatorRequest: z.enum(["auto", "replicate", "fal", "local", "puppet"]).optional(),
   timeline: z.unknown().optional(),
   sources: z.array(z.string().max(500)).max(12).optional(),
   fromIndex: z.number().int().optional(),
@@ -69,12 +77,23 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const body = parsed.data;
   try {
     if (body.action === "direct") {
-      const script = body.script?.trim() || show.script;
-      const timeline = directScript(script, {
+      const script = injectEmphasis(body.script?.trim() || show.script);
+      const profile = await loadChannelAvatarStyle();
+      const style = body.style ?? profile.style;
+      const directed = directScript(script, {
         preset: body.preset ?? show.preset,
         anchorName: body.anchorName ?? show.anchorName,
         sources: (body.sources ?? []).map((url) => ({ url })),
       });
+      const timeline = parseTvNewsTimeline({
+        ...directed,
+        animatorRequest: body.animatorRequest ?? show.timeline.animatorRequest,
+        allowPaidAnimator: show.timeline.allowPaidAnimator,
+        allowPaidLipsync: show.timeline.allowPaidLipsync,
+        latentsyncPost: show.timeline.latentsyncPost,
+        avatar: { ...directed.avatar, style },
+      });
+      if (body.style) await saveChannelAvatarStyle({ style: body.style });
       await updateVideoProject(show.projectId, { script, title: body.topic?.trim() || show.title });
       const saved = await saveTvNewsShow(show.id, {
         timeline,
@@ -116,11 +135,37 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
     if (body.action === "approve-paid") {
       const seconds = show.timeline.durationInFrames / Math.max(1, show.timeline.fps);
-      const timeline = { ...show.timeline, allowPaidLipsync: Boolean(body.allowPaidLipsync) };
+      const style = body.style ?? show.timeline.avatar.style;
+      const animatorRequest = body.animatorRequest ?? show.timeline.animatorRequest;
+      const timeline = parseTvNewsTimeline({
+        ...show.timeline,
+        allowPaidLipsync: body.allowPaidLipsync ?? show.timeline.allowPaidLipsync,
+        allowPaidAnimator: body.allowPaidAnimator ?? show.timeline.allowPaidAnimator,
+        latentsyncPost: body.latentsyncPost ?? show.timeline.latentsyncPost,
+        animatorRequest,
+        avatar: { ...show.timeline.avatar, style },
+      });
+      if (body.style) await saveChannelAvatarStyle({ style });
       const saved = await saveTvNewsShow(show.id, { timeline, voiceKind: body.voiceKind });
+      const config = getConfig();
+      const animatorChoice = selectAnimatorProvider({
+        requested: animatorRequest,
+        allowPaid: true,
+        replicateKey: config.replicateToken,
+        falKey: config.falKey,
+        gpu: false,
+        sidecarUrl: config.avatarAnimatorUrl,
+      });
+      const animator = estimateAnimatorCost({
+        provider: animatorChoice.provider,
+        seconds,
+        model: animatorChoice.model || config.avatarFalModel || config.avatarReplicateModel,
+      });
+      animator.note = `${animator.note} ${animatorChoice.notice}`;
       return NextResponse.json({
         show: saved,
         lipsync: estimateLipSyncCost("replicate", seconds),
+        animator,
         voice: estimateVoiceCost("elevenlabs", (body.script || show.script).length),
       });
     }
@@ -196,9 +241,21 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       const saved = await saveTvNewsShow(show.id, { timeline, notices: found.notices });
       return NextResponse.json({ show: saved, notices: found.notices });
     }
-    const timeline = body.timeline ? parseTvNewsTimeline(body.timeline) : undefined;
+    let timeline = body.timeline ? parseTvNewsTimeline(body.timeline) : undefined;
+    if (!timeline && (body.style || body.animatorRequest || body.latentsyncPost !== undefined || body.allowPaidAnimator !== undefined || body.allowPaidLipsync !== undefined)) {
+      const style = body.style ?? show.timeline.avatar.style;
+      timeline = parseTvNewsTimeline({
+        ...show.timeline,
+        allowPaidLipsync: body.allowPaidLipsync ?? show.timeline.allowPaidLipsync,
+        allowPaidAnimator: body.allowPaidAnimator ?? show.timeline.allowPaidAnimator,
+        latentsyncPost: body.latentsyncPost ?? show.timeline.latentsyncPost,
+        animatorRequest: body.animatorRequest ?? show.timeline.animatorRequest,
+        avatar: { ...show.timeline.avatar, style },
+      });
+      if (body.style) await saveChannelAvatarStyle({ style });
+    }
     if (body.script !== undefined) {
-      await updateVideoProject(show.projectId, { script: body.script });
+      await updateVideoProject(show.projectId, { script: injectEmphasis(body.script) });
     }
     const saved = await saveTvNewsShow(show.id, {
       preset: body.preset,

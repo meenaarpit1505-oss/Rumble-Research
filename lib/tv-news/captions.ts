@@ -1,3 +1,4 @@
+import { stripCueTags } from "@/lib/tv-news/emphasis";
 import type { TvNewsTimeline } from "@/lib/tv-news/schema";
 
 function stamp(seconds: number): string {
@@ -17,7 +18,7 @@ export function timelineToSrt(timeline: TvNewsTimeline): string {
     const group = 6;
     for (let index = 0; index < timeline.words.length; index += group) {
       const slice = timeline.words.slice(index, index + group);
-      const text = slice.map((word) => word.word).join(" ").trim();
+      const text = stripCueTags(slice.map((word) => word.word).join(" "));
       if (!text) continue;
       cues.push({
         start: slice[0].startFrame / fps,
@@ -27,7 +28,7 @@ export function timelineToSrt(timeline: TvNewsTimeline): string {
     }
   } else {
     for (const shot of timeline.shots) {
-      const text = shot.narration.trim();
+      const text = stripCueTags(shot.narration);
       if (!text) continue;
       cues.push({
         start: shot.startFrame / fps,

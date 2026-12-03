@@ -13,6 +13,7 @@ import { explainThumbnails, buildTitleOptions } from "@/lib/tv-news/packaging";
 import { renderPuppetClip } from "@/lib/tv-news/puppet";
 import { tryRemotionOverlays } from "@/lib/tv-news/remotion-layer";
 import { isAnchorShot, type TvNewsShot, type TvNewsTimeline } from "@/lib/tv-news/schema";
+import { deskBlurSigma, insetBlurSigma, wallBlurSigma } from "@/lib/tv-news/studio-plate";
 import { pickShortClips, type ShortClip } from "@/lib/tv-news/shorts";
 import { estimateSpeechDurationSeconds, writeMockSpeechWav } from "@/lib/video/providers/tts";
 
@@ -63,7 +64,7 @@ export function clipCacheKey(shot: TvNewsShot, profile: RenderProfile): string {
         w: profile.width,
         h: profile.height,
         fps: profile.fps,
-        gfx: "v2-baked",
+        gfx: "v3-plate",
       }),
     )
     .digest("hex")
@@ -177,7 +178,7 @@ async function renderShot(input: {
   const avY = Math.round(profile.height * (isAnchorShot(shot.type) ? 0.08 : 0.16) - Math.max(0, shot.scale - 1) * profile.height * 0.08);
   const zoomW = Math.max(wallW + 8, Math.round(wallW * 1.12));
   const zoomH = Math.max(wallH + 8, Math.round(wallH * 1.12));
-  const grade = shot.type === "FULLSCREEN_BROLL" ? ",eq=contrast=1.05:saturation=0.92,vignette=PI/5" : "";
+  const grade = shot.type === "FULLSCREEN_BROLL" ? ",eq=contrast=1.05:saturation=0.92,vignette=PI/5" : `,gblur=sigma=${insetBlurSigma(profile.width).toFixed(2)}`;
   const showDesk = isAnchorShot(shot.type);
   const showAvatar = anchor && shot.type !== "COLD_OPEN";
   const graphics = input.bakeGraphics ? shotGraphicsFilter({ shot, timeline, layout, brand, seconds }) : "";
@@ -185,10 +186,10 @@ async function renderShot(input: {
   const tail = [graphics, transition, "format=yuv420p"].filter(Boolean).join(",");
   const push = `((t/${seconds.toFixed(3)})*(t/${seconds.toFixed(3)})*(3-2*(t/${seconds.toFixed(3)})))`;
   const chain = [
-    `[1:v]scale=${profile.width}:${profile.height}[wall]`,
+    `[1:v]scale=${profile.width}:${profile.height},gblur=sigma=${wallBlurSigma(profile.width).toFixed(2)}[wall]`,
     `[2:v]scale=${zoomW}:${zoomH}:force_original_aspect_ratio=increase,crop=${wallW}:${wallH}:x=${easedKenBurnsX(seconds)}:y='(in_h-out_h)*0.3'${grade}[broll]`,
-    `[3:v]scale=w='max(2\\,${Math.max(2, avW)}*(1+0.045*${push}))':h=-1:eval=frame[avatar]`,
-    `[4:v]scale=${profile.width}:${profile.height}[desk]`,
+    `[3:v]scale=w='max(2\\,${Math.max(2, avW)}*(1+0.045*${push}))':h=-1:eval=frame${process.env.AVATAR_KEY_COLOR?.trim() ? `,colorkey=${process.env.AVATAR_KEY_COLOR.trim().startsWith("0x") ? process.env.AVATAR_KEY_COLOR.trim() : `0x${process.env.AVATAR_KEY_COLOR.trim().replace("#", "")}`}:0.18:0.08` : ""}[avatar]`,
+    `[4:v]scale=${profile.width}:${profile.height}${deskBlurSigma() > 0 ? `,gblur=sigma=${deskBlurSigma()}` : ""}[desk]`,
     `[0:v][wall]overlay=0:0:format=auto[a]`,
     `[a][broll]overlay=${wallX}:${wallY}:format=auto[b]`,
     showAvatar
@@ -284,7 +285,7 @@ export async function renderTvNewsFiles(input: {
   if (!bakeGraphics) baked.add("remotion-overlay");
 
   let avatarVideo: string | null = null;
-  const provided = input.timeline.avatar.lipsyncSrc;
+  const provided = input.timeline.avatar.animatorSrc || input.timeline.avatar.lipsyncSrc;
   if (provided && existsSync(provided)) avatarVideo = provided;
   else if (!profile.ci && process.env.TV_NEWS_PUPPET !== "0") {
     const puppetDest = path.join(input.workDir, "puppet.mp4");

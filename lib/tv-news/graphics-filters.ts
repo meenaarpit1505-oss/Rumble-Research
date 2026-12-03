@@ -3,6 +3,7 @@ import { ffmpegSmoothstep } from "@/lib/tv-news/easing";
 import type { NewsLayout } from "@/lib/tv-news/layout";
 import type { StudioBrand } from "@/lib/tv-news/brand";
 import { wordsOf } from "@/lib/tv-news/director";
+import { stripCueTags } from "@/lib/tv-news/emphasis";
 import type { TvNewsShot, TvNewsTimeline, WordTiming } from "@/lib/tv-news/schema";
 
 export type GraphicsPlan = {
@@ -57,7 +58,7 @@ function localWords(shot: TvNewsShot, timeline: TvNewsTimeline, seconds: number)
   if (overlapping.length > 0) {
     const shotStart = shot.startFrame / fps;
     return overlapping.map((word: WordTiming) => ({
-      word: word.word,
+      word: stripCueTags(word.word),
       start: Math.max(0, word.startFrame / fps - shotStart),
       end: Math.min(seconds, Math.max(0.05, word.endFrame / fps - shotStart)),
     }));
