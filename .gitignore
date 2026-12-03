@@ -57,3 +57,13 @@ next-env.d.ts
 
 scanner-py/.venv/
 scanner-py/**/__pycache__/
+
+# personal media and sessions: never commit
+.env
+/secrets/
+/voice-samples/
+/avatars/
+voice-sample.*
+*voice-sample*.mp3
+*voice-sample*.wav
+rumble-storage*.json

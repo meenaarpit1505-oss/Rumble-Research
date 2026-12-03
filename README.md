@@ -29,6 +29,41 @@ Rumble does not publish audience-activity data, so this page estimates good uplo
 - `TIMING_DISPLAY_ZONES` (default `Asia/Kolkata,America/New_York`) sets the display zones. `GET /api/timing?scope=all|competitors|keywords|mine&niche=&channels=&minSample=3&days=180` returns the JSON.
 - `/setup` shows how much timing data is stored.
 
+## Run on your PC (own database)
+
+This is the default way to run Rumble Radar. Everything stays on your Windows PC, including the database (portable Postgres on port 54329). No Supabase, Vercel or Railway needed.
+
+Needs: Git, Node.js 20+, and ffmpeg (`winget install --id Gyan.FFmpeg -e`). Python 3.10 or 3.11 is optional and only used for voice cloning.
+
+PowerShell 5, from the project folder (`C:\Rumble-Video-tool\Reseach-tool`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts\start-windows.ps1
+```
+
+`scripts\setup-windows.ps1` is safe to run again. In order it:
+
+1. checks `git`, `node` and `ffmpeg` (prints the `winget` command if ffmpeg is missing),
+2. `git fetch` and checks out `integration/rumble-radar-complete` (`-Branch <name>` to change, `-SkipGit` to skip; it will not switch branches over uncommitted changes),
+3. `npm install`,
+4. creates `.env` from `.env.example` if missing, with `DATABASE_URL` pointing at `127.0.0.1:54329`. It only asks for values that are missing, never prints secrets, and generates `WORKER_API_TOKEN` if it is absent. `-NoPrompt` never asks,
+5. starts the portable Postgres if it finds it and it is not running (looks under `C:\Rumble-Video-tool`, `C:\pgsql`, `Program Files\PostgreSQL`; or set `$env:PG_BIN` and `$env:PGDATA`). Otherwise it prints instructions,
+6. `prisma migrate deploy`, then `prisma generate`,
+7. creates `voice-py\.venv` and installs Chatterbox when Python 3.10/3.11 exists (otherwise skipped with a note; `-SkipVoice` to skip),
+8. prints how to start everything.
+
+`npx` is broken on some PCs, so the scripts call tools directly as `node node_modules\...`.
+
+`scripts\start-windows.ps1` opens the app (port 38471) and the worker (port 8080) in two windows, then opens <http://localhost:38471>. Add `-Voice` to also start the voice sidecar (port 8095) and `-NoBrowser` to skip the browser. By hand:
+
+```powershell
+node node_modules\next\dist\bin\next dev -p 38471
+node node_modules\tsx\dist\cli.mjs scripts\worker.ts
+```
+
+One-time Rumble sign-in (saves a session, never your password): `node node_modules\tsx\dist\cli.mjs scripts\rumble-login.ts`. Your voice sample, avatar photo, `.env` and `secrets\` are git-ignored and never committed.
+
 ## Quick start in 15 minutes
 
 1. Install [Node.js 20 or newer](https://nodejs.org).
@@ -147,7 +182,7 @@ X (Twitter) trends are optional. Set `X_BEARER_TOKEN` to enable them. If the tok
 
 ## Environment
 
-Every variable is documented in `.env.example`. `DATABASE_URL` is a Postgres connection string. Locally that can be the Docker database above, or the Railway Postgres URL.
+Every variable is documented in `.env.example`. `DATABASE_URL` is a Postgres connection string. **Local Postgres on your own PC is the default** (`postgresql://radar:radar@127.0.0.1:54329/radar`) and is all a personal tool needs. Supabase or Railway are optional, only for hosting the dashboard online (see [DEPLOY.md](DEPLOY.md)).
 
 `SCRAPER_PROXY` is optional (`http://user:pass@host:port`). `RUMBLE_CONCURRENCY` defaults to 1. `RUMBLE_BROWSER_CHANNEL=chrome` uses a system Chrome when you have one.
 
