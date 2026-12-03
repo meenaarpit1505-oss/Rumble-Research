@@ -1,4 +1,5 @@
 import { extractFigures } from "@/lib/tv-news/director";
+import { injectEmphasis } from "@/lib/tv-news/emphasis";
 import { getConfig } from "@/lib/env";
 
 export type ScriptAssistInput = {
@@ -30,8 +31,8 @@ export function localScriptAssist(input: ScriptAssistInput): ScriptAssistResult 
   const pasted = input.script?.trim() ?? "";
   if (pasted) {
     return {
-      script: pasted,
-      note: "Using your script. No facts were added.",
+      script: injectEmphasis(pasted),
+      note: "Using your script. Cue tags were added only on numbers, names, and bills already in the text. No facts were added.",
       fallbackUsed: true,
       provider: "local",
     };
@@ -53,8 +54,8 @@ export function localScriptAssist(input: ScriptAssistInput): ScriptAssistResult 
     "That is the sourced record. Follow Heartland Report on Rumble.",
   ];
   return {
-    script: lines.join("\n\n"),
-    note: "Drafted from your source URLs only. No model was asked to fill in facts.",
+    script: injectEmphasis(lines.join("\n\n")),
+    note: "Drafted from your source URLs only. No model was asked to fill in facts. Cue tags mark names and numbers that are already in the draft.",
     fallbackUsed: true,
     provider: "local",
   };
@@ -106,8 +107,8 @@ export async function assistScript(input: ScriptAssistInput): Promise<ScriptAssi
       };
     }
     return {
-      script: draft,
-      note: "Drafted by the configured model. Numbers and quotations were checked against your sources.",
+      script: injectEmphasis(draft),
+      note: "Drafted by the configured model. Numbers and quotations were checked against your sources. Cue tags mark names and numbers already in that draft.",
       fallbackUsed: false,
       provider: "llm",
     };

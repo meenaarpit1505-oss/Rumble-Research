@@ -7,6 +7,7 @@ import { promisify } from "util";
 import { getConfig } from "@/lib/env";
 import { runFfmpeg } from "@/lib/media/ffmpeg";
 import { splitSentences } from "@/lib/tv-news/director";
+import { stripCueTags } from "@/lib/tv-news/emphasis";
 import { estimateWordTimings, WhisperTranscriptProvider } from "@/lib/video/providers/whisper";
 import { KokoroTTSProvider } from "@/lib/video/providers/tts";
 import type { WordTiming } from "@/lib/tv-news/schema";
@@ -204,6 +205,8 @@ export async function synthesizeNarration(input: {
 }): Promise<{ path: string | null; engine: VoiceEngine; notice: string; words: WordTiming[] }> {
   const config = getConfig();
   const profile = await readVoiceProfile();
+  const text = stripCueTags(input.text);
+  input = { ...input, text };
   const choice = selectVoiceEngine({
     requested: input.requested || profile.provider,
     elevenKey: config.elevenLabsKey,

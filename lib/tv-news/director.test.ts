@@ -78,7 +78,7 @@ test("layout keeps captions off the lower third, and the desk paints after the a
   assert.ok(steps.indexOf("desk") < steps.indexOf("captions"));
 });
 
-test("Tier A motion stays in range and blinks every 3 to 6 seconds", () => {
+test("Tier A motion stays in range and blinks every 3 to 5 seconds", () => {
   const samples = new Array(24_000).fill(0).map((_, index) => Math.round(Math.sin(index / 12) * 8000));
   const envelope = rmsEnvelope(samples, 24_000, 30);
   assert.ok(envelope.length >= 29 && envelope.length <= 31);
@@ -86,7 +86,7 @@ test("Tier A motion stays in range and blinks every 3 to 6 seconds", () => {
   const blinks = blinkFrames(30 * 30, 30);
   const gaps = blinkGapsSeconds(blinks, 30);
   assert.ok(gaps.length >= 4);
-  assert.ok(gaps.every((gap) => gap >= 3 && gap <= 6.05));
+  assert.ok(gaps.every((gap) => gap >= 3 && gap <= 5.05));
   assert.ok(Math.abs(breathScale(0, 30) - 1) < 0.006);
 });
 

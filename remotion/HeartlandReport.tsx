@@ -4,7 +4,8 @@ import { brandFor, type StudioBrand } from "../lib/tv-news/brand";
 import { shotAtFrame } from "../lib/tv-news/director";
 import { smoothstep } from "../lib/tv-news/easing";
 import { layoutFor } from "../lib/tv-news/layout";
-import { breathScale } from "../lib/tv-news/motion";
+import { breathScale, poseAtFrame } from "../lib/tv-news/motion";
+import { stripCueTags } from "../lib/tv-news/emphasis";
 import { isAnchorShot, type TvNewsShot, type TvNewsTimeline } from "../lib/tv-news/schema";
 
 export type HeartlandReportProps = {
@@ -64,7 +65,12 @@ export const HeartlandReport: React.FC<HeartlandReportProps> = ({ timeline, grap
   return (
     <AbsoluteFill style={{ background: graphicsOnly ? "transparent" : brand.wall, color: brand.ink, fontFamily: fontStack, overflow: "hidden" }}>
       <style>{fontFace}</style>
-      {graphicsOnly ? null : <Img src={files.wall} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+      {graphicsOnly ? null : (
+        <Img
+          src={files.wall}
+          style={{ position: "absolute", width: "108%", height: "108%", left: "-4%", top: "-4%", objectFit: "cover", filter: "blur(6px)" }}
+        />
+      )}
       {graphicsOnly ? null : <StoryPlate shot={shot} localFrame={localFrame} />}
       {!graphicsOnly && (isAnchorShot(shot.type) || shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN") ? (
         <Anchor shot={shot} timeline={timeline} frame={frame} localFrame={localFrame} fps={fps} />
@@ -115,6 +121,7 @@ const StoryPlate: React.FC<{ shot: TvNewsShot; localFrame: number }> = ({ shot, 
           objectFit: "cover",
           borderRadius: 18,
           transform: `scale(${zoom})`,
+          filter: "blur(1.5px)",
           boxShadow: "0 18px 40px rgba(0,0,0,0.45)",
         }
       : {
@@ -125,6 +132,7 @@ const StoryPlate: React.FC<{ shot: TvNewsShot; localFrame: number }> = ({ shot, 
           height: "46%",
           objectFit: "cover",
           transform: `scale(${zoom})`,
+          filter: "blur(1.5px)",
         };
   return <Img src={src} style={style} />;
 };
@@ -136,28 +144,54 @@ const Anchor: React.FC<{
   localFrame: number;
   fps: number;
 }> = ({ shot, timeline, frame, localFrame, fps }) => {
-  const blink = timeline.blinkFrames.includes(frame);
-  const video = mediaSrc(timeline.avatar.lipsyncSrc);
+  const video = mediaSrc(timeline.avatar.animatorSrc || timeline.avatar.lipsyncSrc);
+  const blink = !video && timeline.blinkFrames.includes(frame);
   const src =
     mediaSrc(blink ? null : timeline.avatar.halfBodySrc || timeline.avatar.cutoutSrc || timeline.avatar.src) ||
     (blink ? "/tv-news/anchor-blink.svg" : "/tv-news/anchor.svg");
-  const loud = timeline.loudness[Math.min(timeline.loudness.length - 1, frame)] ?? 0;
+  const loud = timeline.loudness[Math.min(Math.max(0, timeline.loudness.length - 1), frame)] ?? 0;
+  const cue = (kind: "stress" | "brows" | "smile" | "point") =>
+    timeline.cues.some((item) => item.kind === kind && frame >= item.startFrame && frame <= item.endFrame);
+  const pose = poseAtFrame({
+    frame: localFrame,
+    fps,
+    energy: loud,
+    stress: cue("stress"),
+    brows: cue("brows"),
+    smile: cue("smile"),
+    point: cue("point"),
+  });
   const breath = breathScale(localFrame, fps);
   const push = 1 + 0.04 * smoothstep(localFrame / Math.max(1, shot.durationInFrames));
-  const drift = Math.sin(localFrame / (fps * 2.4)) * 10;
-  const bob = loud * 8;
   const width = shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? "42%" : `${34 * shot.scale}%`;
-  const style: React.CSSProperties = {
+  const base: React.CSSProperties = {
     position: "absolute",
     left: shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? "4%" : "50%",
     bottom: shot.type === "OTS_BOX" ? "18%" : "12%",
     width,
-    transform: `translateX(${shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? 0 : "-50%"}) translate(${drift}px, ${-bob}px) scale(${breath * push}) rotate(${loud > 0.72 ? -1.4 : 0}deg)`,
     filter: "drop-shadow(0 18px 18px rgba(0,0,0,0.45))",
     transformOrigin: "center bottom",
   };
-  if (video && !blink) return <OffthreadVideo src={video} style={style} />;
-  return <Img src={src} style={style} />;
+  if (video) {
+    return (
+      <OffthreadVideo
+        src={video}
+        style={{
+          ...base,
+          transform: `translateX(${shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? 0 : "-50%"}) scale(${push})`,
+        }}
+      />
+    );
+  }
+  return (
+    <Img
+      src={src}
+      style={{
+        ...base,
+        transform: `translateX(${shot.type === "OTS_BOX" || shot.type === "SPLIT_SCREEN" ? 0 : "-50%"}) translate(${pose.shoulder}px, ${pose.nod * 3}px) scale(${breath * push}) rotate(${pose.tilt}deg)`,
+      }}
+    />
+  );
 };
 
 const QuotePlate: React.FC<{ shot: TvNewsShot; brand: StudioBrand }> = ({ shot, brand }) => (
@@ -326,10 +360,10 @@ const Graphics: React.FC<{
           {caption.length > 0
             ? caption.map((word) => (
                 <span key={`${word.startFrame}-${word.word}`} style={{ color: frame >= word.startFrame && frame <= word.endFrame ? brand.gold : "white", marginRight: 8 }}>
-                  {word.word}
+                  {stripCueTags(word.word)}
                 </span>
               ))
-            : shot.narration}
+            : stripCueTags(shot.narration)}
         </div>
       ) : null}
       <div

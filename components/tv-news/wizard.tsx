@@ -71,6 +71,9 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
   const [pickedThumb, setPickedThumb] = useState(0);
   const [scheduleNote, setScheduleNote] = useState<string | null>(null);
   const [approved, setApproved] = useState(false);
+  const [styleChoice, setStyleChoice] = useState<"realistic" | "anime">("realistic");
+  const [animatorChoice, setAnimatorChoice] = useState("auto");
+  const [latentPost, setLatentPost] = useState(false);
 
   const loadCapabilities = useCallback(async () => {
     const res = await fetch("/api/video/tv-news/capabilities", { cache: "no-store" });
@@ -82,6 +85,13 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
   useEffect(() => {
     void loadCapabilities();
   }, [loadCapabilities]);
+
+  useEffect(() => {
+    if (!show) return;
+    setStyleChoice(show.timeline.avatar.style || "realistic");
+    setAnimatorChoice(show.timeline.animatorRequest || "auto");
+    setLatentPost(Boolean(show.timeline.latentsyncPost));
+  }, [show]);
 
   const renderJob = show?.jobs.find((job) => job.step === "render") ?? null;
   const rendering = renderJob?.status === "running";
@@ -131,6 +141,8 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
             script,
             preset,
             anchorName,
+            style: styleChoice,
+            animatorRequest: animatorChoice,
             sources: sources.split(/\s+/).filter((item) => item.startsWith("http")),
           }),
         });
@@ -344,18 +356,33 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
     setMessage("15 second take uploaded. The worker runs afftdn and loudnorm, then aligns words.");
   }
 
-  async function approvePaid(allow: boolean) {
+  async function saveStudio(patch: { allowPaidLipsync?: boolean; allowPaidAnimator?: boolean; latentsyncPost?: boolean; style?: "realistic" | "anime"; animatorRequest?: string }) {
     if (!show) return;
     const res = await fetch(`/api/video/tv-news/${show.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "approve-paid", allowPaidLipsync: allow, script }),
+      body: JSON.stringify({
+        action: "approve-paid",
+        allowPaidLipsync: patch.allowPaidLipsync ?? show.timeline.allowPaidLipsync,
+        allowPaidAnimator: patch.allowPaidAnimator ?? show.timeline.allowPaidAnimator,
+        latentsyncPost: patch.latentsyncPost ?? latentPost,
+        style: patch.style ?? styleChoice,
+        animatorRequest: patch.animatorRequest ?? animatorChoice,
+        script,
+      }),
     });
-    const body = (await res.json()) as { show?: Show; lipsync?: { note: string }; voice?: { note: string }; error?: string };
-    if (!res.ok || !body.show) setError(body.error || "Could not save the approval.");
+    const body = (await res.json()) as {
+      show?: Show;
+      lipsync?: { note: string; usd?: number; provider?: string };
+      animator?: { note: string; usd?: number; model?: string; provider?: string };
+      voice?: { note: string };
+      error?: string;
+    };
+    if (!res.ok || !body.show) setError(body.error || "Could not save the studio settings.");
     else {
       setShow(body.show);
-      setCostNote(`${body.lipsync?.note || ""} ${body.voice?.note || ""}`.trim());
+      const animatorUsd = typeof body.animator?.usd === "number" ? ` About $${body.animator.usd.toFixed(2)}.` : "";
+      setCostNote(`${body.animator?.model ? `Model ${body.animator.model}.` : ""} ${body.animator?.note || ""} ${animatorUsd} ${body.lipsync?.note || ""}`.trim());
     }
   }
 
@@ -470,18 +497,28 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
       {step === 1 ? (
         <section className="grid gap-3 rounded-2xl border border-[#d4a24c]/40 bg-[#0d1c33] p-5">
           <h2 className="text-lg font-semibold">Script and source checks</h2>
-          <p className="text-sm text-[#c9b89a]">Quotes and numbers without a fetched snippet are marked UNVERIFIED and stay off the cards.</p>
-          <div className="max-h-48 overflow-auto rounded-xl border border-[#d4a24c]/30 bg-[#071426] p-3 text-sm leading-6">
-            {script.split(/(UNVERIFIED)/g).map((part, index) =>
+          <p className="text-sm text-[#c9b89a]">
+            Tags you can type: [stress] [point] [brows] [pause] [smile]. They sit on a number, a name, or a bill that is already in the script. The voice and the burned captions drop the brackets.
+          </p>
+          <div className="max-h-32 overflow-auto rounded-xl border border-[#d4a24c]/30 bg-[#071426] p-3 text-sm leading-6">
+            {script.split(/(\[stress\]|\[point\]|\[brows\]|\[pause\]|\[smile\]|UNVERIFIED)/g).map((part, index) =>
               part === "UNVERIFIED" ? (
                 <span key={index} className="font-semibold text-rose">
                   UNVERIFIED
+                </span>
+              ) : part.startsWith("[") ? (
+                <span key={index} className="font-semibold text-[#d4a24c]">
+                  {part}
                 </span>
               ) : (
                 <span key={index}>{part}</span>
               ),
             )}
           </div>
+          <label className="text-sm">
+            Edit the script, including the cue tags
+            <textarea value={script} onChange={(event) => setScript(event.target.value)} className="mt-1 h-56 w-full rounded-xl border border-[#d4a24c]/30 bg-[#071426] px-3 py-2" />
+          </label>
           <ul className="grid gap-2 text-sm">
             {(show?.v2?.claims ?? []).map((claim) => (
               <li key={`${claim.kind}-${claim.text}`} className={claim.verified ? "text-[#c9b89a]" : "text-rose"}>
@@ -609,13 +646,62 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
               }}
             />
             <p className="text-sm text-[#c9b89a]">
-              Hosted lip-sync is an estimate until you approve it. With no key and no NVIDIA GPU the CPU puppet plays inside the anchor window, with the desk in front.
+              Realistic is the default. Anime keeps one cached face for this channel. Hosted motion is an estimate until you approve it. With no key the CPU puppet still blinks, breathes, nods, and lifts a brow.
             </p>
+            <label className="block text-sm">
+              Style
+              <select
+                className="mt-1 w-full rounded-xl border border-[#d4a24c]/30 bg-[#071426] px-3 py-2"
+                value={styleChoice}
+                onChange={(event) => {
+                  const style = event.target.value === "anime" ? "anime" : "realistic";
+                  setStyleChoice(style);
+                  void saveStudio({ style });
+                }}
+              >
+                <option value="realistic">Realistic</option>
+                <option value="anime">Anime</option>
+              </select>
+            </label>
+            <label className="block text-sm">
+              Animator
+              <select
+                className="mt-1 w-full rounded-xl border border-[#d4a24c]/30 bg-[#071426] px-3 py-2"
+                value={animatorChoice}
+                onChange={(event) => {
+                  setAnimatorChoice(event.target.value);
+                  void saveStudio({ animatorRequest: event.target.value });
+                }}
+              >
+                <option value="auto">Auto</option>
+                <option value="replicate">Replicate</option>
+                <option value="fal">fal</option>
+                <option value="local">Local sidecar</option>
+                <option value="puppet">Puppet</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={latentPost}
+                onChange={(event) => {
+                  setLatentPost(event.target.checked);
+                  void saveStudio({ latentsyncPost: event.target.checked });
+                }}
+              />
+              LatentSync post-pass (optional, off by default, still needs paid lip-sync approval)
+            </label>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => void approvePaid(false)}>
+              <Button type="button" variant="outline" onClick={() => void saveStudio({ allowPaidAnimator: false })}>
+                Show animator estimate
+              </Button>
+              <Button type="button" onClick={() => void saveStudio({ allowPaidAnimator: true })}>
+                Approve paid animator
+              </Button>
+              <Button type="button" variant="outline" onClick={() => void saveStudio({ allowPaidLipsync: false, allowPaidAnimator: false })}>
                 Show cost, keep the puppet
               </Button>
-              <Button type="button" onClick={() => void approvePaid(true)}>
+              <Button type="button" onClick={() => void saveStudio({ allowPaidLipsync: true })}>
                 Approve paid lip-sync
               </Button>
             </div>
@@ -743,7 +829,13 @@ export function TvNewsWizard({ onOpenClassic }: { onOpenClassic: () => void }) {
             <div className="h-full bg-lime" style={{ width: `${renderJob?.progress ?? 0}%` }} />
           </div>
           <p className="mt-2 text-xs text-muted">{renderJob?.progress ?? 0}%</p>
-          {renderJob?.error ? <p className="mt-2 text-sm text-rose">{renderJob.error}</p> : null}
+          {renderJob?.error ? <p className="mt-2 whitespace-pre-wrap text-sm text-rose">{renderJob.error}</p> : null}
+          {show.timeline.motionQa ? (
+            <div className={`mt-3 rounded-xl border p-3 text-sm ${show.timeline.motionQa.passed ? "border-lime text-lime" : "border-rose text-rose"}`}>
+              <p className="font-semibold">{show.timeline.motionQa.passed ? "Motion QA passed" : "Motion QA failed"}</p>
+              <p className="mt-1 whitespace-pre-wrap">{show.timeline.motionQa.report}</p>
+            </div>
+          ) : null}
           {renderJob?.status === "done" ? (
             <Button type="button" className="mt-4" onClick={() => setStep(6)}>Thumbnail and title</Button>
           ) : (

@@ -74,6 +74,10 @@ export type AppConfig = {
   syncApiKey: string;
   lipsyncModel: string;
   voiceCloneUrl: string;
+  falKey: string;
+  avatarReplicateModel: string;
+  avatarFalModel: string;
+  avatarAnimatorUrl: string;
 };
 
 export function getConfig(): AppConfig {
@@ -152,5 +156,9 @@ export function getConfig(): AppConfig {
     syncApiKey: process.env.SYNC_API_KEY?.trim() ?? "",
     lipsyncModel: process.env.LIPSYNC_REPLICATE_MODEL?.trim() || "bytedance/latentsync",
     voiceCloneUrl: process.env.VOICE_CLONE_URL?.trim() ?? "",
+    falKey: process.env.FAL_KEY?.trim() ?? "",
+    avatarReplicateModel: process.env.AVATAR_REPLICATE_MODEL?.trim() || "bytedance/omni-human",
+    avatarFalModel: process.env.AVATAR_FAL_MODEL?.trim() || "fal-ai/bytedance/omnihuman",
+    avatarAnimatorUrl: process.env.AVATAR_ANIMATOR_URL?.trim() ?? "",
   };
 }

@@ -39,6 +39,8 @@ export async function GET() {
     notices.push("A GPU is present, but MUSETALK_URL / LIPSYNC_URL is empty, so lip-sync stays on Tier A.");
   }
   if (!config.replicateToken) notices.push("missing Replicate: set REPLICATE_API_TOKEN");
+  if (!config.falKey) notices.push("missing fal: set FAL_KEY");
+  if (!config.avatarAnimatorUrl) notices.push("missing avatar sidecar: set AVATAR_ANIMATOR_URL");
   if (!config.syncApiKey) notices.push("missing Sync Labs: set SYNC_API_KEY");
   if (!config.voiceCloneUrl) notices.push("missing voice clone: set VOICE_CLONE_URL (free local Chatterbox sidecar).");
   if (!config.elevenLabsKey) notices.push("missing ElevenLabs: set ELEVENLABS_API_KEY");
@@ -56,6 +58,8 @@ export async function GET() {
     gpu,
     lipsync: Boolean(config.lipsyncUrl),
     replicate: Boolean(config.replicateToken),
+    fal: Boolean(config.falKey),
+    avatarSidecar: Boolean(config.avatarAnimatorUrl),
     sync: Boolean(config.syncApiKey),
     voiceClone: Boolean(config.voiceCloneUrl),
     elevenlabs: Boolean(config.elevenLabsKey),

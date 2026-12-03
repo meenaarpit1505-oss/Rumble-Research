@@ -1,5 +1,6 @@
 import * as cheerio from "cheerio";
 import { extractFigures, extractQuote, splitSentences, wordsOf } from "@/lib/tv-news/director";
+import { injectEmphasis } from "@/lib/tv-news/emphasis";
 import { getConfig } from "@/lib/env";
 
 export type SourcePage = { url: string; title?: string; text: string };
@@ -328,7 +329,7 @@ export async function draftFromTopic(input: {
   script = safe.script;
   notices.push(...safe.flags);
   const grounded = groundScript(script, pages);
-  script = grounded.script;
+  script = injectEmphasis(grounded.script);
   const unverified = grounded.claims.filter((claim) => !claim.verified).length;
   if (unverified > 0) {
     notices.push(`${unverified} claim${unverified === 1 ? "" : "s"} marked UNVERIFIED. Those lines cannot become quote or data cards.`);

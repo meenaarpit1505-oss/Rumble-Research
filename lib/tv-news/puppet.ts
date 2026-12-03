@@ -1,35 +1,28 @@
 import { createHash } from "crypto";
 import { existsSync } from "fs";
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir } from "fs/promises";
 import path from "path";
 import { runFfmpeg } from "@/lib/media/ffmpeg";
+import { blinkFrames } from "@/lib/tv-news/motion";
 
-const SHAPES = [
-  { id: "closed", rx: 34, ry: 4 },
-  { id: "small", rx: 22, ry: 8 },
-  { id: "medium", rx: 30, ry: 14 },
-  { id: "open", rx: 36, ry: 22 },
-  { id: "wide", rx: 52, ry: 16 },
-] as const;
+const SHAPES = ["closed", "small", "medium", "open", "wide"] as const;
 
-function mouthSvg(rx: number, ry: number): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180">
-  <ellipse cx="160" cy="96" rx="${rx}" ry="${ry}" fill="#2a120f"/>
-  <ellipse cx="160" cy="100" rx="${Math.max(4, rx - 8)}" ry="${Math.max(2, ry - 4)}" fill="#6e2430"/>
-</svg>`;
+/** Five visemes, chosen by two uneven sines so the mouth is not a 0.42s loop. */
+export function visemeSchedule(seconds: number): string {
+  void seconds;
+  const mix = "abs(sin(2.1*t)+0.65*sin(0.37*t))";
+  return [
+    `lt(mod(${mix}\\,1)\\,0.16)`,
+    `between(mod(${mix}\\,1)\\,0.16\\,0.34)`,
+    `between(mod(${mix}\\,1)\\,0.34\\,0.55)`,
+    `between(mod(${mix}\\,1)\\,0.55\\,0.78)`,
+    `gte(mod(${mix}\\,1)\\,0.78)`,
+  ].join("|");
 }
 
-export function visemeSchedule(seconds: number): string {
-  const span = Math.max(0.4, seconds).toFixed(3);
-  void span;
-  return [
-    "lt(mod(t\\,0.42)\\,0.08)",
-    "between(mod(t\\,0.42)\\,0.08\\,0.16)",
-    "between(mod(t\\,0.42)\\,0.16\\,0.26)",
-    "between(mod(t\\,0.42)\\,0.26\\,0.34)",
-    "gte(mod(t\\,0.42)\\,0.34)",
-  ].join("|");
+function betweenList(times: number[], hold: number): string {
+  const parts = times.slice(0, 12).map((time) => `between(t\\,${time.toFixed(3)}\\,${(time + hold).toFixed(3)})`);
+  return parts.length > 0 ? parts.join("+") : "0";
 }
 
 export async function renderPuppetClip(input: {
@@ -39,61 +32,78 @@ export async function renderPuppetClip(input: {
   width?: number;
   height?: number;
   fps?: number;
+  blinks?: number[];
+  nods?: number[];
+  brows?: number[];
+  points?: number[];
+  smiles?: number[];
+  style?: "realistic" | "anime";
 }): Promise<{ path: string; notice: string }> {
   const seconds = Math.max(0.4, input.seconds);
   const width = input.width ?? 480;
   const height = input.height ?? 640;
   const fps = input.fps ?? 15;
-  const hash = createHash("sha256").update(`${input.avatarPath}|${width}|${height}|${SHAPES.map((shape) => shape.id).join(",")}`).digest("hex").slice(0, 12);
+  const frames = Math.max(1, Math.round(seconds * fps));
+  const hash = createHash("sha256")
+    .update(`${input.avatarPath}|${width}|${height}|${input.style || "realistic"}|${SHAPES.join(",")}`)
+    .digest("hex")
+    .slice(0, 12);
   const work = path.join(path.dirname(input.dest), `puppet-${hash}`);
   await mkdir(work, { recursive: true });
-  const mouths: string[] = [];
-  for (const shape of SHAPES) {
-    const svg = path.join(work, `${shape.id}.svg`);
-    const png = path.join(work, `${shape.id}.png`);
-    if (!existsSync(png)) {
-      await writeFile(svg, mouthSvg(shape.rx, shape.ry), "utf8");
-      await runFfmpeg(["-i", svg, "-frames:v", "1", png]);
-    }
-    mouths.push(png);
-  }
   const avatar = path.join(work, "avatar.png");
   if (!existsSync(avatar)) {
-    const source = existsSync(input.avatarPath) ? input.avatarPath : input.avatarPath;
-    await runFfmpeg(["-i", source, "-vf", `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`, "-frames:v", "1", avatar]);
+    await runFfmpeg([
+      "-i",
+      input.avatarPath,
+      "-vf",
+      `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`,
+      "-frames:v",
+      "1",
+      avatar,
+    ]);
   }
-  const mouthY = Math.round(height * 0.58);
-  const mouthX = Math.round((width - 320) / 2);
-  const enables = [
-    "lt(mod(t\\,0.42)\\,0.08)",
-    "between(mod(t\\,0.42)\\,0.08\\,0.16)",
-    "between(mod(t\\,0.42)\\,0.16\\,0.26)",
-    "between(mod(t\\,0.42)\\,0.26\\,0.34)",
-    "gte(mod(t\\,0.42)\\,0.34)",
-  ];
+  const blinkTimes =
+    input.blinks && input.blinks.length > 0
+      ? input.blinks
+      : blinkFrames(frames, fps)
+          .filter((frame, index, all) => index === 0 || frame > all[index - 1] + 1)
+          .map((frame) => frame / fps);
+  const nod = betweenList(input.nods ?? [], 0.18);
+  const brows = betweenList(input.brows ?? [], 0.45);
+  const points = betweenList(input.points ?? [], 0.4);
+  const smiles = betweenList(input.smiles ?? [], 0.5);
+  const blinks = betweenList(blinkTimes, 0.12);
+  const mouth = visemeSchedule(seconds);
+  const anime = input.style === "anime" ? 1.35 : 1;
   const chain = [
-    `[0:v]scale=${width}:${height},fps=${fps},setsar=1[base]`,
-    ...mouths.map((_, index) => `[${index + 1}:v]scale=320:180[m${index}]`),
-    `[base][m0]overlay=${mouthX}:${mouthY}:enable='${enables[0]}'[a0]`,
-    `[a0][m1]overlay=${mouthX}:${mouthY}:enable='${enables[1]}'[a1]`,
-    `[a1][m2]overlay=${mouthX}:${mouthY}:enable='${enables[2]}'[a2]`,
-    `[a2][m3]overlay=${mouthX}:${mouthY}:enable='${enables[3]}'[a3]`,
-    `[a3][m4]overlay=${mouthX}:'${mouthY}+6*sin(t*1.4)':enable='${enables[4]}'[a4]`,
-    `[a4]drawbox=x=${Math.round(width * 0.32)}:y=${Math.round(height * 0.38)}:w=${Math.round(width * 0.12)}:h=4:color=0x1a120c:t=fill:enable='lt(mod(t\\,4.2)\\,0.12)',drawbox=x=${Math.round(width * 0.56)}:y=${Math.round(height * 0.38)}:w=${Math.round(width * 0.12)}:h=4:color=0x1a120c:t=fill:enable='lt(mod(t\\,4.2)\\,0.12)',drawbox=x=${Math.round(width * 0.3)}:y='${Math.round(height * 0.3)}-8*between(mod(t\\,2.4)\\,0.2\\,0.55)':w=${Math.round(width * 0.16)}:h=3:color=0x24180f:t=fill,format=yuv420p[v]`,
-  ].join(";");
+    `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},fps=${fps}`,
+    `pad=${width + 48}:${height + 48}:24:24:color=black`,
+    `crop=${width}:${height}:x='24+14*sin(2*PI*t/5.6)':y='24+8*sin(2*PI*t/3.8)'`,
+    `scale=w='trunc(${width}*(1+0.008*sin(2*PI*t/3.8)+0.004*sin(2*PI*t/5.6))/2)*2':h=-2:eval=frame`,
+    `rotate=a='0.02*sin(1.31*t)+0.011*sin(0.47*t)+0.03*(${nod})':ow=iw:oh=ih:c=black`,
+    `drawbox=x=iw*0.30:y=ih*0.36:w=iw*0.14:h=5:color=0x1a120c:t=fill:enable='${blinks}'`,
+    `drawbox=x=iw*0.56:y=ih*0.36:w=iw*0.14:h=5:color=0x1a120c:t=fill:enable='${blinks}'`,
+    `drawbox=x=iw*0.28:y='ih*0.30-8':w=iw*0.18:h=3:color=0x24180f:t=fill:enable='${brows}'`,
+    `drawbox=x=iw*0.54:y='ih*0.30-8':w=iw*0.18:h=3:color=0x24180f:t=fill:enable='${brows}'`,
+    `drawbox=x=iw*0.36:y=ih*0.56:w=iw*0.28:h='8+10*(${smiles})':color=0x6e2430@0.0:t=fill:enable='${smiles}'`,
+    `drawbox=x=iw*0.68:y=ih*0.64:w=${Math.round(34 * anime)}:h=${Math.round(16 * anime)}:color=0xf2d7b5:t=fill:enable='${points}'`,
+    `drawbox=x=iw*0.38:y=ih*0.55:w=iw*0.22:h=8:color=0x2a120f:t=fill:enable='${mouth.split("|")[0]}'`,
+    `drawbox=x=iw*0.39:y=ih*0.54:w=iw*0.18:h=14:color=0x3a1218:t=fill:enable='${mouth.split("|")[1]}'`,
+    `drawbox=x=iw*0.37:y=ih*0.53:w=iw*0.24:h=22:color=0x4a1820:t=fill:enable='${mouth.split("|")[2]}'`,
+    `drawbox=x=iw*0.36:y=ih*0.52:w=iw*0.26:h=30:color=0x5a1c28:t=fill:enable='${mouth.split("|")[3]}'`,
+    `drawbox=x=iw*0.34:y=ih*0.54:w=iw*0.32:h=16:color=0x3a1218:t=fill:enable='${mouth.split("|")[4]}'`,
+    "format=yuv420p",
+  ].join(",");
   await mkdir(path.dirname(input.dest), { recursive: true });
   await runFfmpeg([
     "-loop",
     "1",
     "-i",
     avatar,
-    ...mouths.flatMap((mouth) => ["-loop", "1", "-i", mouth]),
-    "-filter_complex",
+    "-vf",
     chain,
-    "-map",
-    "[v]",
-    "-t",
-    seconds.toFixed(3),
+    "-frames:v",
+    String(frames),
     "-r",
     String(fps),
     "-c:v",
@@ -107,6 +117,7 @@ export async function renderPuppetClip(input: {
   ]);
   return {
     path: input.dest,
-    notice: "CPU puppet: five mouth shapes, blinks, a head bob, and an eyebrow lift. No GPU and no paid API.",
+    notice:
+      "CPU puppet: five mouth shapes, uneven blinks, a breath and shoulder shift, nods, brow lifts, and a point. No GPU and no paid API.",
   };
 }
