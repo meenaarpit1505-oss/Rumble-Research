@@ -1,0 +1,13 @@
+# Rumble Radar risk scanner sidecar. Install into a venv:
+#   python -m venv .venv && .venv\Scripts\pip install -r requirements.txt   (Windows)
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt      (macOS/Linux)
+# Then set RISK_PYTHON_BIN to that venv's python.
+Pillow>=10
+ImageHash>=4.3
+numpy>=1.24
+faster-whisper>=1.0
+pytesseract>=0.3.10
+nudenet>=3.4
+# Optional, heavier OCR (better on stylised text). Uncomment to use RISK_OCR_ENGINE=paddle:
+# paddleocr>=2.7
+# paddlepaddle>=2.6

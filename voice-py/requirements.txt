@@ -1,0 +1,9 @@
+# Commercial-use voice cloning for a monetized channel.
+# Chatterbox (Resemble AI) is MIT. OpenVoice V2 is MIT and optional.
+# Do not install Coqui XTTS-v2 (CPML) or F5-TTS non-commercial weights.
+#
+# On Windows, install a CPU torch wheel before this file if pip does not.
+# py -3.11 -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+chatterbox-tts
+numpy
+soundfile

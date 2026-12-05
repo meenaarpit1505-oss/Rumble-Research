@@ -1,0 +1,25 @@
+[project]
+name = "rumble-risk"
+version = "0.1.0"
+description = "Python sidecar for Rumble Radar's Copyright & Ban-Risk Scanner (transcription, pHash, OCR, NSFW)."
+requires-python = ">=3.10"
+dependencies = [
+  "Pillow>=10",
+  "ImageHash>=4.3",
+  "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+# Each extra is optional; a missing one makes that check "skipped", not failed.
+whisper = ["faster-whisper>=1.0"]
+ocr = ["pytesseract>=0.3.10"]
+paddle = ["paddleocr>=2.7", "paddlepaddle>=2.6"]
+nsfw = ["nudenet>=3.4"]
+all = ["faster-whisper>=1.0", "pytesseract>=0.3.10", "nudenet>=3.4"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["rumble_risk"]

@@ -51,6 +51,33 @@ export type AppConfig = {
   enableStudioSwap: boolean;
   rumbleStorageState: string;
   maxChannels: number;
+  competitorCron: string;
+  myChannelCron: string;
+  competitorSpikeMultiplier: number;
+  myChannelUrl: string;
+  videoLlmBaseUrl: string;
+  videoLlmModel: string;
+  videoLlmApiKey: string;
+  kokoroUrl: string;
+  kokoroCli: string;
+  kokoroVoice: string;
+  whisperUrl: string;
+  whisperCli: string;
+  musetalkUrl: string;
+  videoAssetsDir: string;
+  llmBaseUrl: string;
+  llmApiKey: string;
+  llmModel: string;
+  edgeTtsVoice: string;
+  lipsyncUrl: string;
+  replicateToken: string;
+  syncApiKey: string;
+  lipsyncModel: string;
+  voiceCloneUrl: string;
+  falKey: string;
+  avatarReplicateModel: string;
+  avatarFalModel: string;
+  avatarAnimatorUrl: string;
 };
 
 export function getConfig(): AppConfig {
@@ -94,5 +121,44 @@ export function getConfig(): AppConfig {
     enableStudioSwap: flag("ENABLE_STUDIO_SWAP"),
     rumbleStorageState: process.env.RUMBLE_STORAGE_STATE?.trim() || "./secrets/rumble-storage.json",
     maxChannels: Math.min(3, Math.max(1, intEnv("MAX_CHANNELS", 3))),
+    competitorCron: process.env.COMPETITOR_CRON?.trim() || "0 */6 * * *",
+    myChannelCron: process.env.MY_CHANNEL_CRON?.trim() || "15 */6 * * *",
+    competitorSpikeMultiplier: Number(process.env.COMPETITOR_SPIKE_MULTIPLIER || "2.2") || 2.2,
+    myChannelUrl: process.env.MY_CHANNEL_URL?.trim() ?? "",
+    videoLlmBaseUrl: process.env.VIDEO_LLM_BASE_URL?.trim() || "http://localhost:11434/v1",
+    videoLlmModel: process.env.VIDEO_LLM_MODEL?.trim() || "llama3.2",
+    videoLlmApiKey: process.env.VIDEO_LLM_API_KEY?.trim() ?? "",
+    kokoroUrl: process.env.KOKORO_URL?.trim() ?? "",
+    kokoroCli: process.env.KOKORO_CLI?.trim() ?? "",
+    kokoroVoice: process.env.KOKORO_VOICE?.trim() || "af_heart",
+    whisperUrl: process.env.WHISPER_URL?.trim() ?? "",
+    whisperCli: process.env.WHISPER_CLI?.trim() ?? "",
+    musetalkUrl: process.env.MUSETALK_URL?.trim() ?? "",
+    videoAssetsDir: process.env.VIDEO_ASSETS_DIR?.trim() ?? "",
+    llmBaseUrl:
+      process.env.LLM_BASE_URL?.trim() ||
+      process.env.VIDEO_LLM_BASE_URL?.trim() ||
+      process.env.OPENAI_BASE_URL?.trim() ||
+      "",
+    llmApiKey:
+      process.env.LLM_API_KEY?.trim() ||
+      process.env.VIDEO_LLM_API_KEY?.trim() ||
+      process.env.OPENAI_API_KEY?.trim() ||
+      "",
+    llmModel:
+      process.env.LLM_MODEL?.trim() ||
+      process.env.VIDEO_LLM_MODEL?.trim() ||
+      process.env.OPENAI_MODEL?.trim() ||
+      "",
+    edgeTtsVoice: process.env.EDGE_TTS_VOICE?.trim() || "en-US-ChristopherNeural",
+    lipsyncUrl: process.env.LIPSYNC_URL?.trim() || process.env.MUSETALK_URL?.trim() || "",
+    replicateToken: process.env.REPLICATE_API_TOKEN?.trim() ?? "",
+    syncApiKey: process.env.SYNC_API_KEY?.trim() ?? "",
+    lipsyncModel: process.env.LIPSYNC_REPLICATE_MODEL?.trim() || "bytedance/latentsync",
+    voiceCloneUrl: process.env.VOICE_CLONE_URL?.trim() ?? "",
+    falKey: process.env.FAL_KEY?.trim() ?? "",
+    avatarReplicateModel: process.env.AVATAR_REPLICATE_MODEL?.trim() || "bytedance/omni-human",
+    avatarFalModel: process.env.AVATAR_FAL_MODEL?.trim() || "fal-ai/bytedance/omnihuman",
+    avatarAnimatorUrl: process.env.AVATAR_ANIMATOR_URL?.trim() ?? "",
   };
 }

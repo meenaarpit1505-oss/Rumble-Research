@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { SiteNav } from "@/components/site-nav";
 
 type Check = { id: string; label: string; ok: boolean; detail: string; fix: string };
 
@@ -23,7 +24,9 @@ export function SetupPanel() {
   const ready = required.length > 0 && required.every((check) => check.ok);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-6">
+      <SiteNav />
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div>
         <Link href="/" className="text-xs uppercase tracking-[0.18em] text-lime">Rumble Radar</Link>
         <h1 className="mt-2 text-3xl font-semibold">Setup</h1>
@@ -45,6 +48,7 @@ export function SetupPanel() {
         ))}
       </ul>
       <Link href="/start" className="w-fit rounded-full bg-lime px-4 py-2 text-sm font-semibold text-bg">Continue to Start here</Link>
+      </div>
     </main>
   );
 }

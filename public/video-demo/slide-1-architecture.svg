@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090c09"/>
+      <stop offset="50%" stop-color="#121812"/>
+      <stop offset="100%" stop-color="#172119"/>
+    </linearGradient>
+    <linearGradient id="limeGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#c6f25a"/>
+      <stop offset="100%" stop-color="#85c742"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <g stroke="rgba(198,242,90,0.08)" stroke-width="1">
+    <line x1="0" y1="180" x2="1920" y2="180"/>
+    <line x1="0" y1="360" x2="1920" y2="360"/>
+    <line x1="0" y1="540" x2="1920" y2="540"/>
+    <line x1="0" y1="720" x2="1920" y2="720"/>
+    <line x1="0" y1="900" x2="1920" y2="900"/>
+    <line x1="320" y1="0" x2="320" y2="1080"/>
+    <line x1="640" y1="0" x2="640" y2="1080"/>
+    <line x1="960" y1="0" x2="960" y2="1080"/>
+    <line x1="1280" y1="0" x2="1280" y2="1080"/>
+    <line x1="1600" y1="0" x2="1600" y2="1080"/>
+  </g>
+  <rect x="110" y="90" width="280" height="44" rx="22" fill="rgba(198,242,90,0.16)" stroke="#c6f25a" stroke-width="1.5"/>
+  <text x="250" y="119" text-anchor="middle" fill="#c6f25a" font-family="monospace" font-size="20" font-weight="bold">SYSTEM ARCHITECTURE</text>
+  <text x="110" y="205" fill="#e8f2e2" font-family="sans-serif" font-size="56" font-weight="bold">Local-First Video Pipeline ($0 Cloud Cost)</text>
+  <text x="110" y="255" fill="#93a394" font-family="sans-serif" font-size="26">Next.js 15 Dashboard &#8594; Worker Queue &#8594; AI Director + Kokoro + Whisper + Remotion</text>
+
+  <rect x="110" y="340" width="460" height="440" rx="28" fill="#121812" stroke="#c6f25a" stroke-width="2.5"/>
+  <text x="150" y="405" fill="#c6f25a" font-family="monospace" font-size="22" font-weight="bold">01 // NEXT.JS 15 DASHBOARD</text>
+  <text x="150" y="460" fill="#e8f2e2" font-family="sans-serif" font-size="32" font-weight="bold">Chat &amp; Timeline Studio</text>
+  <rect x="150" y="500" width="380" height="64" rx="14" fill="#1a221b" stroke="rgba(198,214,176,0.2)"/>
+  <text x="175" y="540" fill="#e8f2e2" font-family="monospace" font-size="20">&#8226; Script + Layout Chat Prompt</text>
+  <rect x="150" y="584" width="380" height="64" rx="14" fill="#1a221b" stroke="rgba(198,214,176,0.2)"/>
+  <text x="175" y="624" fill="#e8f2e2" font-family="monospace" font-size="20">&#8226; @remotion/player Live 30fps</text>
+  <rect x="150" y="668" width="380" height="64" rx="14" fill="#1a221b" stroke="rgba(198,214,176,0.2)"/>
+  <text x="175" y="708" fill="#e8f2e2" font-family="monospace" font-size="20">&#8226; Zod Timeline Schema Editor</text>
+
+  <path d="M 590 560 L 710 560" stroke="#c6f25a" stroke-width="5" stroke-dasharray="10 8"/>
+  <polygon points="710,546 738,560 710,574" fill="#c6f25a"/>
+
+  <rect x="750" y="340" width="480" height="440" rx="28" fill="#121812" stroke="#f5c451" stroke-width="2.5"/>
+  <text x="790" y="405" fill="#f5c451" font-family="monospace" font-size="22" font-weight="bold">02 // LOCAL / RAILWAY WORKER</text>
+  <text x="790" y="460" fill="#e8f2e2" font-family="sans-serif" font-size="32" font-weight="bold">AI &amp; Audio Adapter Layer</text>
+  <rect x="790" y="500" width="400" height="64" rx="14" fill="#1a221b" stroke="rgba(245,196,81,0.3)"/>
+  <text x="815" y="540" fill="#e8f2e2" font-family="monospace" font-size="20">&#8226; Ollama / Local Storyboarder</text>
+  <rect x="790" y="584" width="400" height="64" rx="14" fill="#1a221b" stroke="rgba(245,196,81,0.3)"/>
+  <text x="815" y="624" fill="#e8f2e2" font-family="monospace" font-size="20">&#8226; Kokoro TTS + Whisper Words</text>
+  <rect x="790" y="668" width="400" height="64" rx="14" fill="#1a221b" stroke="rgba(245,196,81,0.3)"/>
+  <text x="815" y="708" fill="#e8f2e2" font-family="monospace" font-size="20">&#8226; MuseTalk / FFmpeg Chromakey</text>
+
+  <path d="M 1250 560 L 1350 560" stroke="#c6f25a" stroke-width="5" stroke-dasharray="10 8"/>
+  <polygon points="1350,546 1378,560 1350,574" fill="#c6f25a"/>
+
+  <rect x="1390" y="340" width="420" height="440" rx="28" fill="#121812" stroke="#c6f25a" stroke-width="2.5"/>
+  <text x="1430" y="405" fill="#c6f25a" font-family="monospace" font-size="22" font-weight="bold">03 // REMOTION RENDERER</text>
+  <text x="1430" y="460" fill="#e8f2e2" font-family="sans-serif" font-size="32" font-weight="bold">1080p H.264 Master</text>
+  <rect x="1430" y="500" width="340" height="64" rx="14" fill="#1a221b"/>
+  <text x="1455" y="540" fill="#c6f25a" font-family="monospace" font-size="20">1920x1080 @ 30 FPS</text>
+  <rect x="1430" y="584" width="340" height="64" rx="14" fill="#1a221b"/>
+  <text x="1455" y="624" fill="#e8f2e2" font-family="monospace" font-size="20">Ken Burns + Spring PiP</text>
+  <rect x="1430" y="668" width="340" height="64" rx="14" fill="url(#limeGrad)"/>
+  <text x="1600" y="708" text-anchor="middle" fill="#090c09" font-family="monospace" font-size="20" font-weight="bold">RUMBLE READY MP4</text>
+</svg>

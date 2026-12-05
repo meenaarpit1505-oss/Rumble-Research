@@ -42,6 +42,9 @@ yarn-error.log*
 .rumble-profile
 /secrets/
 /data/
+/storage/
+/voice-py/.venv/
+/voice-py/**/__pycache__/
 /public/renders/*
 !/public/renders/.gitkeep
 
@@ -51,3 +54,16 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+scanner-py/.venv/
+scanner-py/**/__pycache__/
+
+# personal media and sessions: never commit
+.env
+/secrets/
+/voice-samples/
+/avatars/
+voice-sample.*
+*voice-sample*.mp3
+*voice-sample*.wav
+rumble-storage*.json

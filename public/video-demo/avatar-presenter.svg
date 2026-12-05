@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="avatarBg" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#223124"/>
+      <stop offset="100%" stop-color="#0d130e"/>
+    </radialGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#c6f25a"/>
+      <stop offset="100%" stop-color="#85c742"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#avatarBg)" stroke="#c6f25a" stroke-width="6"/>
+  <!-- Subtle tech rings -->
+  <circle cx="256" cy="230" r="175" fill="none" stroke="rgba(198,242,90,0.16)" stroke-width="2" stroke-dasharray="10 8"/>
+  <!-- Shoulders / Jacket -->
+  <path d="M 96 470 C 110 355, 175 325, 256 325 C 337 325, 402 355, 416 470 Z" fill="#1a241b" stroke="#c6f25a" stroke-width="4"/>
+  <!-- Collar accent -->
+  <path d="M 206 330 L 256 395 L 306 330" fill="none" stroke="#c6f25a" stroke-width="5" stroke-linecap="round"/>
+  <!-- Head -->
+  <circle cx="256" cy="210" r="88" fill="#263528" stroke="#c6f25a" stroke-width="4"/>
+  <!-- Headset -->
+  <path d="M 160 210 A 96 96 0 0 1 352 210" fill="none" stroke="#e8f2e2" stroke-width="10" stroke-linecap="round"/>
+  <rect x="148" y="190" width="22" height="48" rx="10" fill="#c6f25a"/>
+  <rect x="342" y="190" width="22" height="48" rx="10" fill="#c6f25a"/>
+  <!-- Mic boom -->
+  <path d="M 162 232 Q 190 272, 232 268" fill="none" stroke="#c6f25a" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="236" cy="268" r="6" fill="#c6f25a"/>
+  <!-- Eyes / Visor -->
+  <rect x="196" y="182" width="120" height="28" rx="14" fill="url(#visor)"/>
+  <circle cx="228" cy="196" r="6" fill="#090c09"/>
+  <circle cx="284" cy="196" r="6" fill="#090c09"/>
+  <!-- Speaking mouth wave -->
+  <rect x="226" y="242" width="60" height="12" rx="6" fill="#c6f25a"/>
+  <!-- Badge -->
+  <rect x="156" y="422" width="200" height="32" rx="16" fill="rgba(9,12,9,0.85)" stroke="rgba(198,242,90,0.5)"/>
+  <text x="256" y="443" text-anchor="middle" fill="#c6f25a" font-family="monospace" font-size="15" font-weight="bold">AI TECH HOST</text>
+</svg>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <rect width="1920" height="1080" fill="#090c09"/>
+  <rect x="110" y="88" width="340" height="44" rx="22" fill="rgba(198,242,90,0.16)" stroke="#c6f25a" stroke-width="1.5"/>
+  <text x="280" y="117" text-anchor="middle" fill="#c6f25a" font-family="monospace" font-size="20" font-weight="bold">RUMBLE GROWTH ENGINE</text>
+  <text x="110" y="205" fill="#e8f2e2" font-family="sans-serif" font-size="54" font-weight="bold">High-Retention Technical Explainers on Rumble</text>
+  <text x="110" y="255" fill="#93a394" font-family="sans-serif" font-size="26">Combining Hero Avatar Hooks + Crisp Diagram Walkthroughs + Word-Synced Captions</text>
+
+  <rect x="110" y="320" width="1700" height="560" rx="28" fill="#121812" stroke="rgba(198,242,90,0.25)" stroke-width="2"/>
+  <text x="170" y="390" fill="#c6f25a" font-family="monospace" font-size="22" font-weight="bold">AUDIENCE RETENTION CURVE (HERO INTRO &#8594; PIP WALKTHROUGH &#8594; HERO CTA)</text>
+
+  <g stroke="rgba(198,214,176,0.12)" stroke-width="1.5">
+    <line x1="170" y1="450" x2="1730" y2="450"/>
+    <line x1="170" y1="550" x2="1730" y2="550"/>
+    <line x1="170" y1="650" x2="1730" y2="650"/>
+    <line x1="170" y1="750" x2="1730" y2="750"/>
+  </g>
+
+  <path d="M 170 460 Q 450 475, 720 510 T 1280 535 T 1730 515" fill="none" stroke="#c6f25a" stroke-width="7"/>
+  <path d="M 170 460 Q 450 610, 720 680 T 1280 730 T 1730 760" fill="none" stroke="#93a394" stroke-width="4" stroke-dasharray="10 10"/>
+
+  <circle cx="220" cy="462" r="10" fill="#c6f25a"/>
+  <text x="245" y="445" fill="#e8f2e2" font-family="sans-serif" font-size="22" font-weight="bold">Hero Avatar Hook (96% Hold)</text>
+
+  <circle cx="880" cy="520" r="10" fill="#c6f25a"/>
+  <text x="905" y="502" fill="#e8f2e2" font-family="sans-serif" font-size="22" font-weight="bold">Ken Burns Diagrams + PiP (78% Hold)</text>
+
+  <circle cx="1640" cy="518" r="10" fill="#c6f25a"/>
+  <text x="1330" y="492" fill="#c6f25a" font-family="sans-serif" font-size="22" font-weight="bold">Hero Outro + Rumble CTA (74% Finish)</text>
+
+  <text x="1350" y="725" fill="#93a394" font-family="monospace" font-size="20">--- Static Slideshow Baseline (31%)</text>
+</svg>

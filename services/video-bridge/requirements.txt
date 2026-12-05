@@ -1,0 +1,8 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+soundfile>=0.12.1
+numpy>=1.26.0
+# Optional neural models (uncomment to install locally):
+# kokoro>=0.8.4
+# faster-whisper>=1.1.0

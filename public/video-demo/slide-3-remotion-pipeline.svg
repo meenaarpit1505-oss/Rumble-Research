@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <rect width="1920" height="1080" fill="#090d0b"/>
+  <rect x="110" y="88" width="350" height="44" rx="22" fill="rgba(198,242,90,0.16)" stroke="#c6f25a" stroke-width="1.5"/>
+  <text x="285" y="117" text-anchor="middle" fill="#c6f25a" font-family="monospace" font-size="20" font-weight="bold">REMOTION COMPOSITOR</text>
+  <text x="110" y="205" fill="#e8f2e2" font-family="sans-serif" font-size="54" font-weight="bold">4-Layer Deterministic Frame Composition</text>
+  <text x="110" y="255" fill="#93a394" font-family="sans-serif" font-size="26">Shared React tree between browser @remotion/player and worker renderMedia()</text>
+
+  <g transform="translate(110, 320)">
+    <rect x="0" y="0" width="820" height="250" rx="24" fill="#121812" stroke="#c6f25a" stroke-width="2"/>
+    <text x="40" y="55" fill="#c6f25a" font-family="monospace" font-size="22" font-weight="bold">LAYER 01 // &lt;AnimatedBackground /&gt;</text>
+    <text x="40" y="105" fill="#e8f2e2" font-family="sans-serif" font-size="26">&#8226; 5% Ken Burns interpolate() zoom &amp; pan</text>
+    <text x="40" y="150" fill="#e8f2e2" font-family="sans-serif" font-size="26">&#8226; Dark glassmorphic frame keeps UI screenshots sharp</text>
+    <text x="40" y="195" fill="#93a394" font-family="sans-serif" font-size="24">&#8226; 15-frame smooth crossfade between scene transitions</text>
+
+    <rect x="880" y="0" width="820" height="250" rx="24" fill="#121812" stroke="#f5c451" stroke-width="2"/>
+    <text x="920" y="55" fill="#f5c451" font-family="monospace" font-size="22" font-weight="bold">LAYER 02 // &lt;AvatarOverlay /&gt;</text>
+    <text x="920" y="105" fill="#e8f2e2" font-family="sans-serif" font-size="26">&#8226; Hero centered layout for Intro &amp; Outro hooks</text>
+    <text x="920" y="150" fill="#e8f2e2" font-family="sans-serif" font-size="26">&#8226; Circle or Rounded PiP in Bottom-Left / Bottom-Right</text>
+    <text x="920" y="195" fill="#93a394" font-family="sans-serif" font-size="24">&#8226; Physics spring() transitions + audio-reactive glow</text>
+
+    <rect x="0" y="290" width="820" height="250" rx="24" fill="#121812" stroke="#c6f25a" stroke-width="2"/>
+    <text x="40" y="345" fill="#c6f25a" font-family="monospace" font-size="22" font-weight="bold">LAYER 03 // &lt;DynamicCaptions /&gt;</text>
+    <text x="40" y="395" fill="#e8f2e2" font-family="sans-serif" font-size="26">&#8226; Word-level {word, startFrame, endFrame} sync</text>
+    <text x="40" y="440" fill="#e8f2e2" font-family="sans-serif" font-size="26">&#8226; Phrase-grouped pills with active word highlight</text>
+    <text x="40" y="485" fill="#93a394" font-family="sans-serif" font-size="24">&#8226; Safely positioned above PiP overlays</text>
+
+    <rect x="880" y="290" width="820" height="250" rx="24" fill="#121812" stroke="#85c742" stroke-width="2"/>
+    <text x="920" y="345" fill="#c6f25a" font-family="monospace" font-size="22" font-weight="bold">LAYER 04 // &lt;AudioTrack /&gt;</text>
+    <text x="920" y="395" fill="#e8f2e2" font-family="sans-serif" font-size="26">&#8226; Master voiceover synced across all scenes</text>
+    <text x="920" y="440" fill="#e8f2e2" font-family="sans-serif" font-size="26">&#8226; AAC 48kHz audio encoded into H.264 MP4 container</text>
+    <text x="920" y="485" fill="#93a394" font-family="sans-serif" font-size="24">&#8226; Served via /api/media/[name] with byte-range streaming</text>
+  </g>
+</svg>

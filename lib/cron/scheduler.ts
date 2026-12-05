@@ -3,7 +3,9 @@ import { getConfig } from "@/lib/env";
 import { enqueuePipeline } from "@/lib/pipeline/control";
 import { processNextJob } from "@/lib/media/assembler";
 import { scanHomepage } from "@/lib/scrapers/homepage";
+import { scanAllCompetitorsOnWorker, syncMyChannelOnWorker } from "@/lib/scrapers/channel-scanner";
 import { checkTrackedVideos } from "@/lib/optimization/ab-rotator";
+import { runDueUploads } from "@/lib/tv-news/upload-queue";
 
 let started = false;
 
@@ -60,6 +62,38 @@ export function startScheduler() {
       }
     }, { noOverlap: true, name: "rumble-render" });
   }
+  if (cron.validate(config.competitorCron)) {
+    cron.schedule(config.competitorCron, async () => {
+      try {
+        const result = await scanAllCompetitorsOnWorker();
+        console.log(`[info] Competitor cron scanned ${result.scanned} channels (${result.alertsCreated} alerts). ${result.blocked ?? ""}`);
+      } catch (error) {
+        console.error(`[error] Competitor cron failed: ${error instanceof Error ? error.message : "unknown"}`);
+      }
+    }, { noOverlap: true, name: "rumble-competitors" });
+  }
+  if (cron.validate(config.myChannelCron)) {
+    cron.schedule(config.myChannelCron, async () => {
+      try {
+        const result = await syncMyChannelOnWorker();
+        console.log(`[info] My Channel cron synced ${result.videoCount} videos. ${result.blocked ?? ""}`);
+      } catch {
+        // Skip silently when My Channel URL has not been configured yet
+      }
+    }, { noOverlap: true, name: "rumble-my-channel" });
+  }
+  cron.schedule(
+    "* * * * *",
+    async () => {
+      try {
+        const count = await runDueUploads();
+        if (count > 0) console.log(`[info] Heartland upload queue finished ${count} job${count === 1 ? "" : "s"}.`);
+      } catch (error) {
+        console.error(`[error] Heartland upload queue failed: ${error instanceof Error ? error.message : "unknown"}`);
+      }
+    },
+    { noOverlap: true, name: "heartland-upload" },
+  );
   started = true;
   const next = task.getNextRun();
   console.log(`[info] Scheduler armed (${config.cronSchedule}). Next run ${next ? next.toISOString() : "unscheduled"}.`);

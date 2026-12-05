@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <rect width="1920" height="1080" fill="#140206"/>
+  <rect x="160" y="64" width="1600" height="580" rx="8" fill="#2a060c"/>
+  <rect x="184" y="88" width="1552" height="532" fill="#3a0a12"/>
+  <g fill="#e10600">
+    <rect x="160" y="64" width="1600" height="8"/>
+    <rect x="160" y="636" width="1600" height="8"/>
+    <rect x="160" y="64" width="8" height="580"/>
+    <rect x="1752" y="64" width="8" height="580"/>
+  </g>
+  <rect x="60" y="180" width="80" height="220" fill="#4a0c14"/>
+  <rect x="1780" y="180" width="80" height="220" fill="#4a0c14"/>
+  <text x="210" y="150" fill="#ff2a2a" font-family="Impact, sans-serif" font-size="42">BREAKING</text>
+</svg>

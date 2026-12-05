@@ -1,6 +1,7 @@
 import { spawn } from "child_process";
 import { existsSync } from "fs";
 import { mkdir, writeFile } from "fs/promises";
+import path from "path";
 import ffmpeg from "fluent-ffmpeg";
 import { rendersDir } from "@/lib/storage";
 
@@ -101,7 +102,11 @@ export function renderDir(): string {
 }
 
 export function fontFile(): string | null {
+  const bundled = ["Oswald-Medium.ttf", "Inter-Regular.ttf", "BebasNeue-Regular.ttf"].map((name) =>
+    path.join(process.cwd(), "public", "fonts", name),
+  );
   const candidates = [
+    ...bundled,
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/Library/Fonts/Arial.ttf",
